@@ -21,7 +21,8 @@ import { makeupDurationMs, makeupNextFrameIn } from './makeupMotion';
 import { nosePickDurationMs, nosePickNextFrameIn } from './nosePick';
 import { drawCheekPinchFrame, type CheekPinchMotion } from './cheekPinch';
 import { showKeyProjection } from './keyProjection';
-import { tauri, type PetPreferences, type PetSettings } from './desktopApi';
+import { tauri, type PetPreferences, type PetProfile, type PetSettings } from './desktopApi';
+import { Speech, localDayNumber } from './speech';
 
 const contactProgress = 0.75;
 const minTapProgress = 0.94;
@@ -213,6 +214,7 @@ async function startBearScene(
 ): Promise<void> {
   const header = characters.closest('header')!;
   const stage = canvas.closest<HTMLDivElement>('.scene-stage')!;
+  const speech = new Speech(stage);
   const projectionControl = document.querySelector<HTMLInputElement>('#pet-key-projection')!;
   const projectionLayer = document.querySelector<HTMLDivElement>('#key-projections')!;
   let inputEnabled = true;
@@ -236,6 +238,14 @@ async function startBearScene(
       projectionEnabled = settings.preferences.keyProjection;
       workstation.devicesFacePet = settings.preferences.devicesFacePet;
       setSceneOpacity(settings.preferences.opacity);
+      speech.nickname = settings.preferences.nickname;
+      speech.enabled = settings.preferences.bubbleEnabled;
+      // touch 之前读取的最近使用日才是"这次启动前"的日期，用于久别问候。
+      const previousSeenDay = settings.profile?.lastSeenDay ?? null;
+      speech.setProfile(settings.profile, previousSeenDay);
+      void core.invoke<PetProfile>('touch_profile', { todayDay: localDayNumber() })
+        .then((profile) => speech.setProfile(profile, previousSeenDay))
+        .catch((error: unknown) => console.error('读取陪伴档案失败', error));
     } catch (error) {
       console.error('读取桌宠设置失败', error);
     }
@@ -361,6 +371,7 @@ async function startBearScene(
     projectionLayer.replaceChildren();
     updateSceneLabel();
     status.textContent = `${character}${idleDescriptions[kind]}`;
+    if (kind === 'fishing' || kind === 'phone' || kind === 'sleep') speech.say(kind);
   }
 
   function beginIdleExit(now: number, queueSleep = false): void {
@@ -554,6 +565,7 @@ async function startBearScene(
     entranceStartedAt = null;
     lastActivityAt = now;
     updateSceneLabel();
+    speech.greet();
   }
 
   function updateCharacterSwitch(now: number): void {
@@ -572,6 +584,7 @@ async function startBearScene(
     if (characterSwitch && now - characterSwitch.startedAt >= characterSwitchMs) {
       character = characterSwitch.to;
       characterSwitch = null;
+      speech.say('switch');
       updateSceneLabel();
       status.textContent = `已选择${character}`;
     }
@@ -626,6 +639,7 @@ async function startBearScene(
     lastActivityAt = now;
     pendingSleep = false;
     if (activeIdle !== null) {
+      speech.say('wake');
       beginIdleExit(now);
       scheduleIdleTick(now);
       scheduleMotion();
@@ -792,7 +806,9 @@ async function startBearScene(
     lastKeyPressAt = now;
     if (now - typingStartedAt <= sweatDelayMs) return;
 
+    const wasSweating = sweat !== null;
     sweat = { startedAt: sweat?.startedAt ?? now, lastPressAt: now };
+    if (!wasSweating) speech.say('typing');
     window.clearTimeout(sweatIdleTimer);
     sweatIdleTimer = window.setTimeout(() => {
       clearSweat();
@@ -1028,6 +1044,7 @@ async function startBearScene(
         canvas.classList.remove('head-rub-hover');
         canvas.classList.add('head-rubbing');
         status.textContent = `正在捏${character}的脸`;
+        speech.say('cheekPinch');
         updateSceneLabel();
         scheduleMotion();
       } else if (event.isPrimary && event.pointerType === 'mouse' && isOnHead(point)) {
@@ -1037,6 +1054,7 @@ async function startBearScene(
         canvas.classList.remove('head-rub-hover');
         canvas.classList.add('head-rubbing');
         status.textContent = `正在揉${character}的头`;
+        speech.say('headRub');
         scheduleMotion();
       } else if (petWindow && event.isPrimary) void petWindow.startDragging();
       return;
@@ -1104,6 +1122,9 @@ async function startBearScene(
     });
     void petWindow.listen<PetPreferences>('pet-preferences', ({ payload }) => {
       setSceneOpacity(payload.opacity);
+      speech.nickname = payload.nickname;
+      speech.enabled = payload.bubbleEnabled;
+      if (!payload.bubbleEnabled) speech.hide();
       if (workstation.devicesFacePet !== payload.devicesFacePet) {
         workstation.devicesFacePet = payload.devicesFacePet;
         finishKeyTap(false);
@@ -1144,6 +1165,7 @@ async function startBearScene(
       resetInput();
       projectionLayer.replaceChildren();
       exitStartedAt = performance.now();
+      speech.say('quit', { force: true, durationMs: 2_400 });
       updateSceneLabel();
       scheduleMotion();
     });
@@ -1155,6 +1177,9 @@ async function startBearScene(
       stopCheekPinch(true);
       resetInput();
       projectionLayer.replaceChildren();
+      speech.hide();
+    } else {
+      speech.greet();
     }
     updateIdleScene();
   });
@@ -1169,5 +1194,6 @@ async function startBearScene(
   updateSceneLabel();
   resizeCanvas();
   if (entranceStartedAt !== null) scheduleMotion();
+  else speech.greet();
   updateIdleScene();
 }

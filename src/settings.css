@@ -150,6 +150,39 @@ h2 {
   font: inherit;
 }
 
+.text-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 0;
+}
+
+.text-row input[type="text"] {
+  width: min(62%, 220px);
+  padding: 5px 9px;
+  border: 1px solid #e3d4cd;
+  border-radius: 7px;
+  background: #f3e8e0;
+  color: inherit;
+  font: inherit;
+}
+
+.text-row input[type="text"]:focus-visible {
+  outline: 2px solid #70493d;
+  outline-offset: 1px;
+}
+
+#companion-days {
+  margin: 0 0 8px;
+  color: #725347;
+  font-size: 13px;
+}
+
+#companion-days[hidden] {
+  display: none;
+}
+
 @supports (appearance: base-select) {
   #device-direction,
   #device-direction::picker(select) {

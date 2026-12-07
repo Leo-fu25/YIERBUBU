@@ -1,5 +1,6 @@
 import './settings.css';
-import { tauri, type MacosInputStatus, type PetPreferences, type PetSettings, type PreferenceChange } from './desktopApi';
+import { tauri, type MacosInputStatus, type PetPreferences, type PetProfile, type PetSettings, type PreferenceChange } from './desktopApi';
+import { localDayNumber } from './speech';
 
 const form = document.querySelector<HTMLFormElement>('#settings')!;
 const fields = document.querySelector<HTMLFieldSetElement>('#settings-fields')!;
@@ -10,6 +11,8 @@ const ranges = (['scale', 'opacity'] as const).map((kind) => ({
   output: document.querySelector<HTMLOutputElement>(`#${kind}-value`)!,
 }));
 const deviceDirection = document.querySelector<HTMLSelectElement>('#device-direction')!;
+const nickname = document.querySelector<HTMLInputElement>('#nickname')!;
+const companionDays = document.querySelector<HTMLParagraphElement>('#companion-days')!;
 const gameMode = document.querySelector<HTMLElement>('#game-mode')!;
 const gameModeAction = document.querySelector<HTMLButtonElement>('#game-mode-action')!;
 const gameModeActive = document.querySelector<HTMLSpanElement>('#game-mode-active')!;
@@ -40,12 +43,14 @@ function displayPercentage(input: HTMLInputElement, output: HTMLOutputElement): 
   input.setAttribute('aria-valuetext', label);
 }
 
-function displayPreferences(preferences: PetPreferences, autostart: boolean, overFullscreen?: boolean): void {
+function displayPreferences(preferences: PetPreferences, autostart: boolean, overFullscreen?: boolean, profile?: PetProfile): void {
   for (const { kind, input, output } of ranges) {
     input.value = String(preferences[kind]);
     displayPercentage(input, output);
   }
   deviceDirection.value = String(preferences.devicesFacePet);
+  nickname.value = preferences.nickname ?? '';
+  showCompanionDays(profile);
   macosOverFullscreen.hidden = overFullscreen === undefined;
   for (const input of form.querySelectorAll<HTMLInputElement>('input[type="radio"], input[type="checkbox"]')) {
     if (input.name === 'autostart' || input.name === 'overFullscreen') {
@@ -55,6 +60,16 @@ function displayPreferences(preferences: PetPreferences, autostart: boolean, ove
     const value = preferences[input.name as keyof PetPreferences];
     input.checked = input.type === 'radio' ? input.value === String(value) : value === true;
   }
+}
+
+function showCompanionDays(profile?: PetProfile): void {
+  if (profile?.firstSeenDay == null) {
+    companionDays.hidden = true;
+    return;
+  }
+  const span = Math.max(1, localDayNumber() - profile.firstSeenDay + 1);
+  companionDays.textContent = `初识第 ${span} 天 · 一起敲过 ${profile.daysUsed} 天`;
+  companionDays.hidden = false;
 }
 
 function showError(message: string, error?: unknown): void {
@@ -69,9 +84,9 @@ async function loadSettings(): Promise<void> {
     return;
   }
   try {
-    const { preferences, autostart, gameMode: gameModeEnabled, macosInput, overFullscreen } =
+    const { preferences, autostart, gameMode: gameModeEnabled, macosInput, overFullscreen, profile } =
       await tauri.core.invoke<PetSettings>('get_pet_settings');
-    displayPreferences(preferences, autostart, overFullscreen);
+    displayPreferences(preferences, autostart, overFullscreen, profile);
     displayMacosInput(macosInput);
     gameMode.hidden = gameModeEnabled === undefined;
     gameModeAction.hidden = gameModeEnabled === true;
@@ -152,6 +167,7 @@ macosInputAction.addEventListener('click', () => {
 
 function preferenceFor(input: EventTarget | null): PreferenceChange | undefined {
   if (input === deviceDirection) return { kind: 'devicesFacePet', value: deviceDirection.value === 'true' };
+  if (input === nickname) return { kind: 'nickname', value: nickname.value };
   if (!(input instanceof HTMLInputElement)) return;
   switch (input.name) {
     case 'character':

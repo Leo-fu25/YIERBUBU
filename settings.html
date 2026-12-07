@@ -44,6 +44,14 @@
             </div>
             <label class="switch-row">开机自启动<input type="checkbox" name="autostart"></label>
           </section>
+          <section aria-labelledby="companion-title">
+            <h2 id="companion-title">陪伴</h2>
+            <label class="text-row">称呼
+              <input type="text" id="nickname" name="nickname" maxlength="16" placeholder="怎么称呼你？" autocomplete="off" spellcheck="false">
+            </label>
+            <label class="switch-row">气泡台词<input type="checkbox" name="bubbleEnabled"></label>
+            <p id="companion-days" role="note" hidden></p>
+          </section>
           <section id="game-mode" aria-labelledby="game-mode-label" hidden>
             <div class="switch-row">
               <h2 id="game-mode-label">游戏模式</h2>
