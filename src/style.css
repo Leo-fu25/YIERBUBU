@@ -293,7 +293,7 @@ h1 {
 /* 陪伴气泡：只做展示，不拦截鼠标。 */
 .pet-bubble {
   position: absolute;
-  top: 1.5%;
+  top: 5%;
   left: 50%;
   z-index: 2;
   max-width: min(90%, 420px);
