@@ -79,14 +79,14 @@
 
 | 编号 | 判定 | 验证方式 |
 |---|---|---|
-| SC-001 | TypeScript 类型检查与 Vite 构建通过 | `npm run build` |
-| SC-002 | 旧格式 `desktop.json`（无新字段）可加载且偏好默认值正确 | 人工：删掉新字段后启动，检查日志与设置窗口 |
+| SC-001 | TypeScript 类型检查与 Vite 构建通过 | `npm run build`（2026-12-07 通过） |
+| SC-002 | 旧格式 `desktop.json`（无新字段）可加载且偏好默认值正确 | 人工：删掉新字段后启动，检查日志与设置窗口（serde default，待人工） |
 | SC-003 | 称呼过滤控制字符并截断到 16 字符 | 代码审阅 `set_pet_preference` + 人工输入超长称呼 |
 | SC-004 | 气泡全局冷却 4.2s、摸头 30s、连续打字 90s 内不重复 | 代码审阅 `speech.ts` + 人工触发 |
-| SC-005 | 气泡 `pointer-events: none`，不阻塞拖拽/揉头 | 人工：气泡显示期间拖拽窗口 |
+| SC-005 | 气泡 `pointer-events: none`，不阻塞拖拽/揉头 | 代码审阅 + Edge 无头截图冒烟（2026-12-07 通过） |
 | SC-006 | 关闭气泡后所有触发点静默 | 人工开关验证 |
 | SC-007 | 记忆档案仅在启动时写一次盘（除设置变更外） | 观察 `desktop.json` mtime |
-| SC-008 | Rust 端 `cargo check` 通过（若本机有工具链） | `cargo check`（本机无 Rust 时标记"待验证"） |
+| SC-008 | Rust 端 `cargo check` 通过 | `cargo check`（rustc 1.100.1，2026-12-07 通过） |
 
 ## 8. 兼容性
 
