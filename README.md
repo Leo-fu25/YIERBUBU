@@ -7,7 +7,7 @@
   </p>
 
   <p>
-    <img src="https://img.shields.io/badge/Version-v0.1.0-f28ba6?style=flat-square" alt="Version v0.1.0" />
+    <img src="https://img.shields.io/badge/Version-v0.1.1-f28ba6?style=flat-square" alt="Version v0.1.1" />
     <img src="https://img.shields.io/badge/Tauri-v2%20%2B%20Rust-c98660?style=flat-square&logo=tauri&logoColor=fff" alt="Tauri v2 + Rust" />
     <img src="https://img.shields.io/badge/Frontend-TypeScript%20%2B%20Canvas%202D-583a2e?style=flat-square&logo=typescript&logoColor=fff" alt="TypeScript + Canvas 2D" />
     <img src="https://img.shields.io/badge/Platform-macOS%20%7C%20Windows%2010%2F11%20%7C%20Web%20%E9%A2%84%E8%A7%88-818cf8?style=flat-square" alt="Platform macOS, Windows & Web" />
@@ -22,6 +22,8 @@
     <a href="#quickstart"><strong>🛠️ 运行与打包安装</strong></a>
   </p>
 </div>
+
+> **来源与许可声明**：本项目基于 [RedIce007/YIERBUBU](https://github.com/RedIce007/YIERBUBU)（MIT License）修改，属于**非官方个人定制版**，新增了陪伴气泡、自定义称呼与轻记忆功能。代码遵循 MIT 协议；「一二和布布」角色及相关形象的权利归原权利人所有，本项目仅供个人非商业用途，请勿用于商业场景。详见文末「开源协议与来源」。
 
 <br />
 
@@ -228,6 +230,9 @@ src-tauri/target/release/bundle/nsis/YIERBUBU_<版本>_x64-setup.exe
 
 ---
 
-## 📄 开源协议
+## 📄 开源协议与来源
 
-本项目基于 [MIT License](./LICENSE) 开源。
+- 本仓库是 [RedIce007/YIERBUBU](https://github.com/RedIce007/YIERBUBU) 的**非官方个人定制版**，在原项目基础上增加了陪伴气泡、自定义称呼与轻记忆功能（见 `docs/specs/companion-speech.md`）。
+- 代码基于 [MIT License](./LICENSE) 开源，原始版权归 RedIce007 所有。分发、修改或再发布时请保留 `LICENSE` 中的版权与许可声明，并注明基于上游项目修改。
+- 「一二和布布」角色及相关美术形象的权利归原权利人所有。本项目为非官方同人作品，仅供个人非商业使用，不得用于商业用途，也不得暗示获得官方授权。
+- 若相关权利人认为本仓库内容不当，请联系删除。
