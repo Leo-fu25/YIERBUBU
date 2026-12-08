@@ -14,6 +14,78 @@ import { drawNosePickEye, drawNosePickMouth, drawNosePickPaw } from './nosePick'
 
 export const scene = { width: 600, height: 500 };
 
+export type AccessoryKind = 'none' | 'hat' | 'scarf' | 'badge' | 'halo';
+
+let accessory: AccessoryKind = 'none';
+
+export function applyAccessory(kind: string): void {
+  accessory = kind === 'hat' || kind === 'scarf' || kind === 'badge' || kind === 'halo' ? kind : 'none';
+}
+
+function drawAccessory(ctx: CanvasRenderingContext2D): void {
+  if (accessory === 'none') return;
+  ctx.save();
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  ctx.lineWidth = 2.6;
+  ctx.strokeStyle = ink;
+
+  if (accessory === 'hat') {
+    ctx.beginPath();
+    ctx.ellipse(120, 24, 32, 22, 0, Math.PI, Math.PI * 2);
+    ctx.closePath();
+    ctx.fillStyle = '#f2c94c';
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.ellipse(120, 32, 40, 8, 0, 0, Math.PI * 2);
+    ctx.fillStyle = '#e0b13c';
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(120, 1, 4.5, 0, Math.PI * 2);
+    ctx.fillStyle = '#f7db7a';
+    ctx.fill();
+    ctx.stroke();
+  } else if (accessory === 'scarf') {
+    ctx.beginPath();
+    ctx.roundRect(74, 150, 92, 16, 8);
+    ctx.fillStyle = '#d9534f';
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(86, 157, 7, 0, Math.PI * 2);
+    ctx.fillStyle = '#e46b66';
+    ctx.fill();
+    ctx.stroke();
+  } else if (accessory === 'badge') {
+    const star = new Path2D();
+    for (let i = 0; i < 10; i += 1) {
+      const radius = i % 2 === 0 ? 11 : 4.6;
+      const angle = -Math.PI / 2 + (i * Math.PI) / 5;
+      const x = 160 + Math.cos(angle) * radius;
+      const y = 146 + Math.sin(angle) * radius;
+      if (i === 0) star.moveTo(x, y);
+      else star.lineTo(x, y);
+    }
+    star.closePath();
+    ctx.fillStyle = '#f5b301';
+    ctx.fill(star);
+    ctx.stroke(star);
+  } else if (accessory === 'halo') {
+    ctx.save();
+    ctx.shadowColor = 'rgba(245, 197, 66, .9)';
+    ctx.shadowBlur = 10;
+    ctx.strokeStyle = '#f5c542';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.ellipse(120, 6, 40, 11, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  ctx.restore();
+}
 export const ink = '#48241c';
 export const colors = {
   一二: { fur: '#fffefd', blush: '#ffc2bb' },
@@ -505,6 +577,7 @@ function drawHead(
     drawRubbingPaw(ctx, rub, character);
   }
   if (whistle) drawWhistleNotes(ctx, whistle, 1 - rub.amount);
+  drawAccessory(ctx);
   ctx.restore();
   return { hitArea, transform, paths };
 }

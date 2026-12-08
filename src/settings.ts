@@ -5,6 +5,7 @@ import {
 } from './desktopApi';
 import { localDayNumber } from './speech';
 import { defaultTheme } from './themeDefaults';
+import { accessories, levelFor, unlockedLevel } from './levels';
 
 const form = document.querySelector<HTMLFormElement>('#settings')!;
 const fields = document.querySelector<HTMLFieldSetElement>('#settings-fields')!;
@@ -22,6 +23,9 @@ const deviceDirection = document.querySelector<HTMLSelectElement>('#device-direc
 const nickname = document.querySelector<HTMLInputElement>('#nickname')!;
 const birthday = document.querySelector<HTMLInputElement>('#birthday')!;
 const companionSummary = document.querySelector<HTMLDivElement>('#companion-summary')!;
+const accessoryList = document.querySelector<HTMLDivElement>('#accessory-list')!;
+const accessoryLevel = document.querySelector<HTMLSpanElement>('#accessory-level')!;
+let currentAccessory = 'none';
 const themeInputs: Record<keyof ThemeColors, HTMLInputElement> = {
   yiFur: document.querySelector<HTMLInputElement>('#theme-yi-fur')!,
   yiBlush: document.querySelector<HTMLInputElement>('#theme-yi-blush')!,
@@ -100,6 +104,7 @@ function displayPreferences(
   deviceDirection.value = String(preferences.devicesFacePet);
   nickname.value = preferences.nickname ?? '';
   birthday.value = preferences.birthday ?? '';
+  currentAccessory = preferences.accessory ?? 'none';
   for (const [key, input] of Object.entries(themeInputs) as [keyof ThemeColors, HTMLInputElement][]) {
     input.value = preferences.theme?.[key] ?? defaultTheme[key];
   }
@@ -210,6 +215,7 @@ function renderCompanion(profile?: PetProfile, stats?: PetStats): void {
   companionSummary.hidden = false;
   const today = stats?.today ?? zeroCounters();
   const intimacy = Math.max(0, Math.min(100, profile.intimacy));
+  const level = levelFor(intimacy);
   const mood = intimacy < 30 ? '低落' : intimacy >= 70 ? '开心' : '一般';
   const first = profile.firstSeenDay != null ? dayLabel(profile.firstSeenDay) : '未知';
   const span = profile.firstSeenDay != null ? Math.max(1, localDayNumber() - profile.firstSeenDay + 1) : 1;
@@ -222,7 +228,7 @@ function renderCompanion(profile?: PetProfile, stats?: PetStats): void {
     : '已解锁全部称号';
   companionSummary.innerHTML = `
     <div class="companion-hero">
-      <div class="companion-hero-top"><span>亲密度 <strong>${intimacy}</strong>/100</span><span class="companion-mood">心情：${mood}</span></div>
+      <div class="companion-hero-top"><span>Lv.${level.level} ${level.name} · 亲密度 <strong>${intimacy}</strong>/100</span><span class="companion-mood">心情：${mood}</span></div>
       <div class="companion-bar"><i style="width:${intimacy}%"></i></div>
       <div class="companion-meta">初识 ${first} · 陪伴第 ${span} 天 · 连续陪伴 ${profile.checkinStreak} 天（最佳 ${profile.bestStreak} 天）<br>连续投喂 ${profile.feedStreak} 天 · 累计投喂 ${profile.totalFeeds} 次</div>
     </div>
@@ -242,6 +248,38 @@ function renderCompanion(profile?: PetProfile, stats?: PetStats): void {
       <span class="title-badge">🏅 ${title.current}</span>
       <span class="title-next">${nextHint}</span>
     </div>`;
+  renderAccessories(profile);
+}
+
+function renderAccessories(profile: PetProfile): void {
+  const unlocked = unlockedLevel(profile.bestIntimacy ?? 0, profile.intimacy);
+  const level = levelFor(profile.intimacy);
+  accessoryLevel.textContent = `Lv.${level.level} ${level.name}`;
+  accessoryList.replaceChildren();
+  for (const item of accessories) {
+    const available = item.level <= unlocked;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'accessory-chip';
+    button.setAttribute('aria-pressed', String(currentAccessory === item.id));
+    button.disabled = !available;
+    const name = document.createElement('span');
+    name.className = 'acc-name';
+    name.textContent = item.name;
+    const requirement = document.createElement('span');
+    requirement.className = 'acc-req';
+    requirement.textContent = available
+      ? currentAccessory === item.id ? '佩戴中' : '可佩戴'
+      : `Lv.${item.level} 解锁`;
+    button.append(name, requirement);
+    button.addEventListener('click', () => {
+      if (!available) return;
+      currentAccessory = item.id;
+      renderAccessories(profile);
+      saving = saving.then(() => savePreference({ kind: 'accessory', value: item.id }));
+    });
+    accessoryList.append(button);
+  }
 }
 
 function themeValue(): ThemeColors {

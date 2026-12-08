@@ -1,7 +1,7 @@
 import './style.css';
 import { keyAtPoint, keyForCode, keyPoint, keyPosition, type KeyPlacement } from './keyboard';
 import { mouseGripPoint, mouseHome, type MousePosition } from './mouse';
-import { drawBearScene, drawSceneChair, scene, type Character, type HeadHitArea, type HeadRubMotion, type PawMotion } from './bearScene';
+import { applyAccessory, drawBearScene, drawSceneChair, scene, type Character, type HeadHitArea, type HeadRubMotion, type PawMotion } from './bearScene';
 import { drawFishingFrame, fishingEntryFrame, fishingFrameMs } from './fishing';
 import { fishingChairMotion, fishingEnterMs, fishingHandoff } from './fishingChairMotion';
 import { smoothStep } from './drawUtils';
@@ -24,6 +24,7 @@ import { showKeyProjection } from './keyProjection';
 import { tauri, type PetCounters, type PetPreferences, type PetProfile, type PetSettings, type WishKind } from './desktopApi';
 import { Speech, localDayNumber } from './speech';
 import { applyTheme } from './theme';
+import { levelFor } from './levels';
 
 const contactProgress = 0.75;
 const minTapProgress = 0.94;
@@ -232,6 +233,7 @@ async function startBearScene(
   let projectionEnabled = projectionControl.checked;
   let comboEnabled = true;
   let mood: 'low' | 'normal' | 'high' = 'normal';
+  let lastLevel = 1;
   let petProfile: PetProfile | null = null;
   let todayStatsBase: PetCounters = { keys: 0, headRubs: 0, cheekPinches: 0, boops: 0, feeds: 0, fishingSessions: 0, fishingMs: 0 };
   let wishChecking = false;
@@ -260,9 +262,12 @@ async function startBearScene(
       speech.enabled = settings.preferences.bubbleEnabled;
       speech.setBirthday(settings.preferences.birthday);
       applyTheme(settings.preferences.theme);
+      applyAccessory(settings.preferences.accessory);
       comboEnabled = settings.preferences.comboEnabled;
       hourlyChime = settings.preferences.hourlyChime;
       petProfile = settings.profile ?? null;
+      lastLevel = levelFor(settings.profile?.intimacy ?? 30).level;
+      speech.level = lastLevel;
       todayStatsBase = settings.stats?.today
         ? { ...settings.stats.today }
         : { keys: 0, headRubs: 0, cheekPinches: 0, boops: 0, feeds: 0, fishingSessions: 0, fishingMs: 0 };
@@ -361,6 +366,15 @@ async function startBearScene(
     speech.setProfile(profile, profile.lastSeenDay);
     mood = moodFor(profile);
     speech.mood = mood;
+    const level = levelFor(profile.intimacy);
+    speech.level = level.level;
+    if (level.level > lastLevel) {
+      lastLevel = level.level;
+      for (let i = 0; i < 6; i += 1) window.setTimeout(spawnHeart, i * 80);
+      speech.say('levelUp', { force: true });
+    } else {
+      lastLevel = Math.max(lastLevel, level.level);
+    }
   }
 
   const wishTargets: Record<WishKind, number> = {
@@ -1378,6 +1392,7 @@ async function startBearScene(
       speech.enabled = payload.bubbleEnabled;
       speech.setBirthday(payload.birthday);
       applyTheme(payload.theme);
+      applyAccessory(payload.accessory);
       comboEnabled = payload.comboEnabled;
       hourlyChime = payload.hourlyChime;
       if (!payload.bubbleEnabled) speech.hide();

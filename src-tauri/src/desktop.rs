@@ -49,6 +49,7 @@ struct Preferences {
     theme: Theme,
     combo_enabled: bool,
     hourly_chime: bool,
+    accessory: String,
 }
 
 /// 自定义配色：毛色/腮红/键帽/投影光柱，其余颜色由主色派生。
@@ -95,6 +96,7 @@ impl Default for Preferences {
             theme: Theme::default(),
             combo_enabled: true,
             hourly_chime: true,
+            accessory: "none".into(),
         }
     }
 }
@@ -114,6 +116,7 @@ pub enum PreferenceChange {
     Theme(Theme),
     ComboEnabled(bool),
     HourlyChime(bool),
+    Accessory(String),
     Autostart(bool),
     #[cfg(target_os = "macos")]
     OverFullscreen(bool),
@@ -161,6 +164,8 @@ pub struct Profile {
     rub_points_today: u32,
     checkin_streak: u32,
     best_streak: u32,
+    #[serde(default)]
+    best_intimacy: u32,
     wish_day: Option<u32>,
     wish_kind: Option<WishKind>,
     wish_done: bool,
@@ -405,6 +410,7 @@ pub fn touch_profile(desktop: State<'_, Desktop>, today_day: u32) -> Result<Prof
             next.roll_day(today_day);
         }
     }
+    next.best_intimacy = next.best_intimacy.max(next.intimacy);
     if next != current {
         file.saved.profile = next;
         if let Some(task) = file.pending_save.take() {
@@ -456,6 +462,7 @@ pub fn feed_pet(
         .intimacy
         .saturating_add(if first_today { 5 } else { 3 })
         .min(100);
+    next.best_intimacy = next.best_intimacy.max(next.intimacy);
     if first_today {
         next.feed_streak = if next.last_fed_day == Some(today_day.saturating_sub(1)) {
             next.feed_streak.saturating_add(1)
@@ -499,6 +506,7 @@ pub fn record_care(
     if matches!(action, CareAction::HeadRub) && next.rub_points_today < 10 {
         next.rub_points_today += 1;
         next.intimacy = next.intimacy.saturating_add(1).min(100);
+        next.best_intimacy = next.best_intimacy.max(next.intimacy);
     }
     if next != current {
         file.saved.profile = next;
@@ -525,6 +533,7 @@ pub fn complete_wish(desktop: State<'_, Desktop>, today_day: u32) -> Result<Prof
     let mut next = current;
     next.wish_done = true;
     next.intimacy = next.intimacy.saturating_add(5).min(100);
+    next.best_intimacy = next.best_intimacy.max(next.intimacy);
     file.saved.profile = next;
     if let Some(task) = file.pending_save.take() {
         task.abort();
@@ -606,6 +615,7 @@ pub fn set_pet_preference(
             | PreferenceChange::Theme(_)
             | PreferenceChange::ComboEnabled(_)
             | PreferenceChange::HourlyChime(_)
+            | PreferenceChange::Accessory(_)
     );
     let deferred_save = matches!(
         &change,
@@ -675,6 +685,12 @@ pub fn set_pet_preference(
         },
         PreferenceChange::ComboEnabled(value) => file.saved.preferences.combo_enabled = value,
         PreferenceChange::HourlyChime(value) => file.saved.preferences.hourly_chime = value,
+        PreferenceChange::Accessory(value) => {
+            file.saved.preferences.accessory = match value.as_str() {
+                "hat" | "scarf" | "badge" | "halo" => value,
+                _ => "none".into(),
+            };
+        }
         PreferenceChange::Autostart(_) => unreachable!(),
         #[cfg(target_os = "macos")]
         PreferenceChange::OverFullscreen(value) => file.saved.macos_over_fullscreen = value,

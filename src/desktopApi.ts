@@ -35,6 +35,8 @@ export interface PetPreferences {
   comboEnabled: boolean;
   /** 整点提醒开关。 */
   hourlyChime: boolean;
+  /** 当前佩戴的配饰 id：none/hat/scarf/badge/halo。 */
+  accessory: string;
 }
 
 export type WishKind = 'headRubs' | 'feed' | 'fishing' | 'keys';
@@ -56,6 +58,7 @@ export interface PetProfile {
   wishDay: number | null;
   wishKind: WishKind | null;
   wishDone: boolean;
+  bestIntimacy: number;
 }
 
 export interface PetCounters {
