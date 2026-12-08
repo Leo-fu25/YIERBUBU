@@ -13,6 +13,39 @@ export interface ReleaseNote {
 /** 应用内「更新」页的数据源；新增版本时在这里追加一条。 */
 export const changelog: readonly ReleaseNote[] = [
   {
+    version: '0.1.3',
+    date: '2026-12-08',
+    summary: '成长感、电子木鱼摸鱼与应用内更新页',
+    sections: [
+      {
+        title: '成长感',
+        items: [
+          '亲密度 Lv.1–5：初识 / 熟悉 / 要好 / 亲密 / 形影不离',
+          '配饰按等级解锁：小黄帽 / 红领结 / 星星徽章 / 金色光环',
+          '升级气泡 + 爱心粒子；佩戴红领结时隐藏原棕色领结',
+        ],
+      },
+      {
+        title: '摸鱼木鱼',
+        items: [
+          '摸鱼时点击小鱼：敲击音效、随机飘字、水波纹与连击',
+          '自动敲击：每 1 秒自动敲，挂机攒摸鱼值（设置可关）',
+          '右键/托盘「去摸鱼」；支持 --fishing 启动参数',
+          '每 5 条 +1 亲密度（每日上限 5），计入今日统计',
+        ],
+      },
+      {
+        title: '更新与修复',
+        items: [
+          '设置新增「更新」页：版本历史在应用内查看',
+          'README 精简为概览并指向应用内更新页',
+          '11:00–12:59 改为「中午好」，13 点后才算下午',
+          '摸鱼期间鼠标移动/点击不再误唤醒；窗口位置越界自动归位',
+        ],
+      },
+    ],
+  },
+  {
     version: '0.1.2',
     date: '2026-12-08',
     summary: '能玩能养、每日陪伴、成长感与设置页重做',
@@ -47,7 +80,7 @@ export const changelog: readonly ReleaseNote[] = [
       {
         title: '设置与外观',
         items: [
-          '设置页改为标签页：外观 / 陪伴 / 交互 / 更新 / 通用',
+          '设置页改为标签页：外观 / 陪伴 / 交互 / 通用',
           '8 项自定义配色，实时生效',
           '生日与节日专属问候、稀有台词',
           '游戏模式、macOS 专属项收进各自标签',
@@ -95,4 +128,4 @@ export const changelog: readonly ReleaseNote[] = [
   },
 ];
 
-export const currentVersion = '0.1.2';
+export const currentVersion = '0.1.3';
