@@ -248,6 +248,9 @@ async function startBearScene(
   let fishCombo = 0;
   let fishComboAt = -Infinity;
   let lastCatchAt = -Infinity;
+  let suppressWakeUntil = 0;
+  let pendingFishing = false;
+  let launchFishing = false;
   const depths = new Map<KeyPlacement, number>();
   const mouse = { ...mouseHome };
   const workstation = { pressDepths: depths, mouse, devicesFacePet: false };
@@ -273,6 +276,7 @@ async function startBearScene(
       applyAccessory(settings.preferences.accessory);
       comboEnabled = settings.preferences.comboEnabled;
       hourlyChime = settings.preferences.hourlyChime;
+      launchFishing = settings.startFishing === true;
       petProfile = settings.profile ?? null;
       lastLevel = levelFor(settings.profile?.intimacy ?? 30).level;
       speech.level = lastLevel;
@@ -577,6 +581,21 @@ async function startBearScene(
     return Math.min(lastActivityAt + idleDelayMs, nextShortIdleAt()) - now;
   }
 
+  function startFishingNow(): void {
+    if (exitStartedAt !== null || characterSwitch) return;
+    if (entranceStartedAt !== null) {
+      pendingFishing = true;
+      return;
+    }
+    pendingFishing = false;
+    wakeFromIdle();
+    const now = performance.now();
+    startIdle('fishing', now);
+    scheduleIdleTick(now);
+    updateSceneLabel();
+    scheduleMotion();
+  }
+
   function startIdle(kind: IdleKind, now: number): void {
     activeIdle = { kind, startedAt: now };
     pendingSleep = false;
@@ -799,6 +818,7 @@ async function startBearScene(
     lastActivityAt = now;
     updateSceneLabel();
     speech.greet();
+    if (pendingFishing) startFishingNow();
   }
 
   function updateCharacterSwitch(now: number): void {
@@ -863,8 +883,13 @@ async function startBearScene(
     scheduleIdleTick(now);
   }
 
-  function recordActivity(): void {
-    if (inputEnabled) wakeFromIdle();
+  function recordActivity(fromMouseMove = false): void {
+    if (!inputEnabled) return;
+    const now = performance.now();
+    if (now < suppressWakeUntil) return;
+    // 摸鱼小游戏期间允许移动鼠标瞄准，不因此唤醒；键盘/点击/滚轮仍会唤醒。
+    if (fromMouseMove && activeIdle?.kind === 'fishing' && idleExit === null) return;
+    wakeFromIdle();
   }
 
   function wakeFromIdle(): void {
@@ -1130,7 +1155,7 @@ async function startBearScene(
 
   window.addEventListener('pointermove', (event) => {
     if (event.pointerType !== 'mouse' || !inputEnabled) return;
-    recordActivity();
+    recordActivity(true);
     if (cheekPinchGesture?.pointerId === event.pointerId) {
       if ((event.buttons & 1) === 0) {
         if (stopCheekPinch()) scheduleMotion();
@@ -1192,7 +1217,7 @@ async function startBearScene(
 
   document.documentElement.addEventListener('pointerleave', (event) => {
     if (event.pointerType !== 'mouse') return;
-    recordActivity();
+    recordActivity(true);
     if (nativeMouse || !pointer) return;
     resetPointer();
     scheduleMotion();
@@ -1240,6 +1265,7 @@ async function startBearScene(
     const now = performance.now();
     if (now - lastCatchAt < 260) return;
     lastCatchAt = now;
+    suppressWakeUntil = now + 350;
     fishScore += 1;
     fishCombo = now - fishComboAt < 1_500 ? fishCombo + 1 : 1;
     fishComboAt = now;
@@ -1390,9 +1416,9 @@ async function startBearScene(
   };
   window.addEventListener('pointerup', endPointer);
   window.addEventListener('pointercancel', endPointer);
-  window.addEventListener('pointerdown', recordActivity);
-  window.addEventListener('pointerup', recordActivity);
-  window.addEventListener('wheel', recordActivity, { passive: true });
+  window.addEventListener('pointerdown', () => recordActivity());
+  window.addEventListener('pointerup', () => recordActivity());
+  window.addEventListener('wheel', () => recordActivity(), { passive: true });
   canvas.addEventListener('lostpointercapture', (event) => {
     const isGesture = cheekPinchGesture?.pointerId === event.pointerId || headRubGesture?.pointerId === event.pointerId || pendingKeyTap?.pointerId === event.pointerId;
     if (!isGesture || (event.buttons & 1) === 0) endPointer(event);
@@ -1465,7 +1491,7 @@ async function startBearScene(
         gazeTarget.y = 0;
       }
       if (!inputEnabled || document.hidden || exitStartedAt !== null) return;
-      if (payload.kind !== 'reset') recordActivity();
+      if (payload.kind !== 'reset') recordActivity(payload.kind === 'mouse');
       if (payload.kind === 'mouse') {
         nativeMouse = true;
         if (payload.cursor) updateGaze(payload.cursor);
@@ -1503,13 +1529,7 @@ async function startBearScene(
         .catch((error: unknown) => console.error('投喂失败', error));
     });
     void petWindow.listen('pet-start-fishing', () => {
-      if (exitStartedAt !== null || entranceStartedAt !== null || characterSwitch) return;
-      wakeFromIdle();
-      const now = performance.now();
-      startIdle('fishing', now);
-      scheduleIdleTick(now);
-      updateSceneLabel();
-      scheduleMotion();
+      startFishingNow();
     });
     void petWindow.listen('pet-exit', () => {
       if (exitStartedAt !== null) return;
@@ -1555,4 +1575,5 @@ async function startBearScene(
   window.setInterval(flushStats, 30_000);
   window.addEventListener('pagehide', flushStats);
   scheduleChime();
+  if (launchFishing) startFishingNow();
 }

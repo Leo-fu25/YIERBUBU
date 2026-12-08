@@ -91,6 +91,7 @@ export interface PetSettings {
   autostart: boolean;
   profile?: PetProfile;
   stats?: PetStats;
+  startFishing?: boolean;
   gameMode?: boolean;
   macosInput?: MacosInputStatus;
   overFullscreen?: boolean;
