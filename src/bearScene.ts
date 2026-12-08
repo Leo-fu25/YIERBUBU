@@ -1031,7 +1031,8 @@ export function drawBearScene(
     ctx.restore();
   }
   const collarVis = sleep ? 1 - smoothStep((sleep.sleepPose - 0.55) / 0.30) : 1;
-  if (character === '一二' && collarVis > 0.01) {
+  // 佩戴红色领结时隐藏一二原有的棕色领结，避免叠成两个。
+  if (character === '一二' && collarVis > 0.01 && accessory !== 'scarf') {
     ctx.save();
     if (rub.amount > 0 && bodyPaths) {
       const collarClip = new Path2D();
