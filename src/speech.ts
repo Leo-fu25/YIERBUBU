@@ -15,7 +15,9 @@ export type SpeechTrigger =
   | 'ear'
   | 'feed'
   | 'wish'
-  | 'chime';
+  | 'chime'
+  | 'levelUp'
+  | 'catch';
 
 export type SpeechMood = 'low' | 'normal' | 'high';
 
@@ -53,6 +55,8 @@ const phraseBook: Record<SpeechTrigger, readonly string[]> = {
   feed: ['谢谢 {name}！', '好喝～', '是热的，刚好'],
   wish: ['愿望完成！谢谢你', '今天的小愿望达成啦', '{name} 真靠谱'],
   chime: ['整点啦，喝口水吧', '起来伸个懒腰吧，{name}', '让眼睛休息一下'],
+  levelUp: ['我们又熟了一点', 'Lv.{level} 啦！', '感觉和你更亲近了'],
+  catch: ['抓到一条！', '好大一条', '再来再来', '嘿嘿，跑不掉'],
 };
 
 /** 心情不同时替换部分台词的语气。 */
@@ -108,6 +112,7 @@ export class Speech {
   nickname = '';
   enabled = true;
   mood: SpeechMood = 'normal';
+  level = 1;
   birthday = '';
   profile: SpeechProfile | null = null;
 
@@ -188,6 +193,7 @@ export class Speech {
     const hour = now.getHours();
     if (hour >= 23 || hour < 5) return pick(['夜猫子 {name}，又熬夜', '该睡啦，{name}']);
     if (hour < 11) return pick(['早呀，{name}', '早上好，{name}，开工啦']);
+    if (hour < 13) return pick(['中午好，{name}', '午饭吃了吗，{name}', '中午啦，记得吃饭']);
     if (hour < 18) return pick(['下午好，{name}', '{name} 今天也在搬砖呀']);
     return pick(['晚上好，{name}', '今天也辛苦啦，{name}']);
   }
@@ -197,7 +203,8 @@ export class Speech {
     this.bubble.textContent = template
       .replaceAll('{name}', name || '你')
       .replaceAll('{days}', String(this.daysSinceFirst()))
-      .replaceAll('{streak}', String(this.profile?.checkinStreak ?? 1));
+      .replaceAll('{streak}', String(this.profile?.checkinStreak ?? 1))
+      .replaceAll('{level}', String(this.level));
     this.bubble.hidden = false;
     // 连续触发时重新开始淡入：先移除类、强制回流、再加回。
     this.bubble.classList.remove('visible');

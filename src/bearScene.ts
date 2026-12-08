@@ -14,6 +14,102 @@ import { drawNosePickEye, drawNosePickMouth, drawNosePickPaw } from './nosePick'
 
 export const scene = { width: 600, height: 500 };
 
+export type AccessoryKind = 'none' | 'hat' | 'scarf' | 'badge' | 'halo';
+
+let accessory: AccessoryKind = 'none';
+
+export function applyAccessory(kind: string): void {
+  accessory = kind === 'hat' || kind === 'scarf' || kind === 'badge' || kind === 'halo' ? kind : 'none';
+}
+
+function drawAccessory(ctx: CanvasRenderingContext2D): void {
+  if (accessory === 'none') return;
+  ctx.save();
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  ctx.lineWidth = 2.6;
+  ctx.strokeStyle = ink;
+
+  if (accessory === 'hat') {
+    ctx.beginPath();
+    ctx.ellipse(120, 24, 32, 22, 0, Math.PI, Math.PI * 2);
+    ctx.closePath();
+    ctx.fillStyle = '#f2c94c';
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.ellipse(120, 32, 40, 8, 0, 0, Math.PI * 2);
+    ctx.fillStyle = '#e0b13c';
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(120, 1, 4.5, 0, Math.PI * 2);
+    ctx.fillStyle = '#f7db7a';
+    ctx.fill();
+    ctx.stroke();
+  } else if (accessory === 'scarf') {
+    // 颈前红色小领结（id 沿用 scarf，兼容旧配置）
+    ctx.beginPath();
+    ctx.moveTo(118, 150);
+    ctx.bezierCurveTo(110, 139, 94, 139, 96, 150);
+    ctx.bezierCurveTo(94, 161, 110, 161, 118, 150);
+    ctx.closePath();
+    ctx.fillStyle = '#e05a54';
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(122, 150);
+    ctx.bezierCurveTo(130, 139, 146, 139, 144, 150);
+    ctx.bezierCurveTo(146, 161, 130, 161, 122, 150);
+    ctx.closePath();
+    ctx.fillStyle = '#e05a54';
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.roundRect(113, 142, 14, 16, 6);
+    ctx.fillStyle = '#c9433f';
+    ctx.fill();
+    ctx.stroke();
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255, 255, 255, .45)';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(105, 145);
+    ctx.quadraticCurveTo(101, 150, 105, 155);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(135, 145);
+    ctx.quadraticCurveTo(139, 150, 135, 155);
+    ctx.stroke();
+    ctx.restore();
+  } else if (accessory === 'badge') {
+    const star = new Path2D();
+    for (let i = 0; i < 10; i += 1) {
+      const radius = i % 2 === 0 ? 11 : 4.6;
+      const angle = -Math.PI / 2 + (i * Math.PI) / 5;
+      const x = 160 + Math.cos(angle) * radius;
+      const y = 146 + Math.sin(angle) * radius;
+      if (i === 0) star.moveTo(x, y);
+      else star.lineTo(x, y);
+    }
+    star.closePath();
+    ctx.fillStyle = '#f5b301';
+    ctx.fill(star);
+    ctx.stroke(star);
+  } else if (accessory === 'halo') {
+    ctx.save();
+    ctx.shadowColor = 'rgba(245, 197, 66, .9)';
+    ctx.shadowBlur = 10;
+    ctx.strokeStyle = '#f5c542';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.ellipse(120, 6, 40, 11, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  ctx.restore();
+}
 export const ink = '#48241c';
 export const colors = {
   一二: { fur: '#fffefd', blush: '#ffc2bb' },
@@ -66,6 +162,7 @@ export interface HeadHitArea {
   path: Path2D;
   cheek?: Path2D;
   ear?: Path2D;
+  fish?: Path2D;
   transform: DOMMatrix;
 }
 
@@ -505,6 +602,7 @@ function drawHead(
     drawRubbingPaw(ctx, rub, character);
   }
   if (whistle) drawWhistleNotes(ctx, whistle, 1 - rub.amount);
+  drawAccessory(ctx);
   ctx.restore();
   return { hitArea, transform, paths };
 }
@@ -934,7 +1032,8 @@ export function drawBearScene(
     ctx.restore();
   }
   const collarVis = sleep ? 1 - smoothStep((sleep.sleepPose - 0.55) / 0.30) : 1;
-  if (character === '一二' && collarVis > 0.01) {
+  // 佩戴红色领结时隐藏一二原有的棕色领结，避免叠成两个。
+  if (character === '一二' && collarVis > 0.01 && accessory !== 'scarf') {
     ctx.save();
     if (rub.amount > 0 && bodyPaths) {
       const collarClip = new Path2D();

@@ -35,6 +35,12 @@ export interface PetPreferences {
   comboEnabled: boolean;
   /** 整点提醒开关。 */
   hourlyChime: boolean;
+  /** 当前佩戴的配饰 id：none/hat/scarf/badge/halo。 */
+  accessory: string;
+  /** 摸鱼敲击音效开关。 */
+  fishSound: boolean;
+  /** 自动敲击开关。 */
+  fishAuto: boolean;
 }
 
 export type WishKind = 'headRubs' | 'feed' | 'fishing' | 'keys';
@@ -51,11 +57,13 @@ export interface PetProfile {
   totalFeeds: number;
   careDay: number | null;
   rubPointsToday: number;
+  fishPointsToday: number;
   checkinStreak: number;
   bestStreak: number;
   wishDay: number | null;
   wishKind: WishKind | null;
   wishDone: boolean;
+  bestIntimacy: number;
 }
 
 export interface PetCounters {
@@ -66,6 +74,7 @@ export interface PetCounters {
   feeds: number;
   fishingSessions: number;
   fishingMs: number;
+  fishCaught: number;
 }
 
 export interface PetStats {
@@ -86,6 +95,7 @@ export interface PetSettings {
   autostart: boolean;
   profile?: PetProfile;
   stats?: PetStats;
+  startFishing?: boolean;
   gameMode?: boolean;
   macosInput?: MacosInputStatus;
   overFullscreen?: boolean;

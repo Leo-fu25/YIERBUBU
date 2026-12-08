@@ -16,6 +16,7 @@
           <button type="button" role="tab" id="tab-appearance" aria-controls="panel-appearance" aria-selected="true" data-tab="appearance">外观</button>
           <button type="button" role="tab" id="tab-companion" aria-controls="panel-companion" aria-selected="false" tabindex="-1" data-tab="companion">陪伴</button>
           <button type="button" role="tab" id="tab-interaction" aria-controls="panel-interaction" aria-selected="false" tabindex="-1" data-tab="interaction">交互</button>
+          <button type="button" role="tab" id="tab-updates" aria-controls="panel-updates" aria-selected="false" tabindex="-1" data-tab="updates">更新</button>
           <button type="button" role="tab" id="tab-general" aria-controls="panel-general" aria-selected="false" tabindex="-1" data-tab="general">通用</button>
         </nav>
       </header>
@@ -78,6 +79,13 @@
               <label class="switch-row">气泡台词<input type="checkbox" name="bubbleEnabled"></label>
             </div>
             <div id="companion-summary" class="companion-summary"></div>
+            <div class="card">
+              <div class="card-head">
+                <h2>配饰</h2>
+                <span id="accessory-level" class="companion-badge"></span>
+              </div>
+              <div id="accessory-list" class="accessory-list"></div>
+            </div>
           </section>
 
           <section id="panel-interaction" class="panel" role="tabpanel" aria-labelledby="tab-interaction" data-panel="interaction" hidden>
@@ -86,6 +94,8 @@
               <label class="switch-row">按键投影<input type="checkbox" name="keyProjection"></label>
               <label class="switch-row">连击特效<input type="checkbox" name="comboEnabled"></label>
               <label class="switch-row">整点提醒<input type="checkbox" name="hourlyChime"></label>
+              <label class="switch-row">摸鱼音效<input type="checkbox" name="fishSound"></label>
+              <label class="switch-row">自动敲击<input type="checkbox" name="fishAuto"></label>
               <label class="switch-row">
                 键鼠方向
                 <select id="device-direction">
@@ -109,6 +119,10 @@
               </div>
               <p id="game-mode-status" role="status"></p>
             </div>
+          </section>
+
+          <section id="panel-updates" class="panel" role="tabpanel" aria-labelledby="tab-updates" data-panel="updates" hidden>
+            <div id="changelog" class="changelog"></div>
           </section>
 
           <section id="panel-general" class="panel" role="tabpanel" aria-labelledby="tab-general" data-panel="general" hidden>

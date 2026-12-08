@@ -615,3 +615,128 @@ h2 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+.accessory-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding-top: 10px;
+}
+
+.card .accessory-list .accessory-chip {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid #e6d7cf;
+  border-radius: 10px;
+  background: #fbf5f1;
+  color: #6f5145;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.card .accessory-list .accessory-chip:hover:not(:disabled) {
+  background: #f3e8e0;
+}
+
+.card .accessory-list .accessory-chip[aria-pressed="true"] {
+  border-color: #b04a63;
+  background: #fdeef2;
+  box-shadow: inset 0 0 0 1px #b04a63;
+}
+
+.card .accessory-list .accessory-chip:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
+
+.acc-name {
+  color: #432c25;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.acc-req {
+  color: #9a7c70;
+  font-size: 11px;
+}
+
+.changelog {
+  display: grid;
+  gap: 12px;
+}
+
+.release-card {
+  padding: 14px 16px;
+  border: 1px solid #ecded7;
+  border-radius: 14px;
+  background: #fffdfa;
+}
+
+.release-card.current {
+  border-color: #e8b4c4;
+  background: linear-gradient(135deg, #fffdfa, #fff5f8);
+}
+
+.release-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.release-version {
+  color: #432c25;
+  font-size: 16px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+
+.release-current {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: #fde6ee;
+  color: #b04a63;
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.release-date {
+  margin-left: auto;
+  color: #a08a7f;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.release-summary {
+  margin: 6px 0 10px;
+  color: #725347;
+  font-size: 13px;
+}
+
+.release-section {
+  margin-top: 10px;
+}
+
+.release-section h3 {
+  margin: 0 0 4px;
+  color: #8a6155;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .03em;
+}
+
+.release-section ul {
+  margin: 0;
+  padding-left: 18px;
+  color: #5f453b;
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.release-section li::marker {
+  color: #d6889e;
+}

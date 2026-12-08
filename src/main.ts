@@ -1,7 +1,7 @@
 import './style.css';
 import { keyAtPoint, keyForCode, keyPoint, keyPosition, type KeyPlacement } from './keyboard';
 import { mouseGripPoint, mouseHome, type MousePosition } from './mouse';
-import { drawBearScene, drawSceneChair, scene, type Character, type HeadHitArea, type HeadRubMotion, type PawMotion } from './bearScene';
+import { applyAccessory, drawBearScene, drawSceneChair, scene, type Character, type HeadHitArea, type HeadRubMotion, type PawMotion } from './bearScene';
 import { drawFishingFrame, fishingEntryFrame, fishingFrameMs } from './fishing';
 import { fishingChairMotion, fishingEnterMs, fishingHandoff } from './fishingChairMotion';
 import { smoothStep } from './drawUtils';
@@ -24,6 +24,7 @@ import { showKeyProjection } from './keyProjection';
 import { tauri, type PetCounters, type PetPreferences, type PetProfile, type PetSettings, type WishKind } from './desktopApi';
 import { Speech, localDayNumber } from './speech';
 import { applyTheme } from './theme';
+import { levelFor } from './levels';
 
 const contactProgress = 0.75;
 const minTapProgress = 0.94;
@@ -226,18 +227,33 @@ async function startBearScene(
   heartLayer.className = 'heart-layer';
   heartLayer.setAttribute('aria-hidden', 'true');
   stage.append(heartLayer);
+  const fishBadge = document.createElement('div');
+  fishBadge.className = 'fish-badge';
+  fishBadge.hidden = true;
+  stage.append(fishBadge);
   const projectionControl = document.querySelector<HTMLInputElement>('#pet-key-projection')!;
   const projectionLayer = document.querySelector<HTMLDivElement>('#key-projections')!;
   let inputEnabled = true;
   let projectionEnabled = projectionControl.checked;
   let comboEnabled = true;
   let mood: 'low' | 'normal' | 'high' = 'normal';
+  let lastLevel = 1;
   let petProfile: PetProfile | null = null;
-  let todayStatsBase: PetCounters = { keys: 0, headRubs: 0, cheekPinches: 0, boops: 0, feeds: 0, fishingSessions: 0, fishingMs: 0 };
+  let todayStatsBase: PetCounters = { keys: 0, headRubs: 0, cheekPinches: 0, boops: 0, feeds: 0, fishingSessions: 0, fishingMs: 0, fishCaught: 0 };
   let wishChecking = false;
   let hourlyChime = true;
   let chimeTimer: number | undefined;
   let lastHeartAt = -Infinity;
+  let fishScore = 0;
+  let fishCombo = 0;
+  let fishComboAt = -Infinity;
+  let lastCatchAt = -Infinity;
+  let fishSound = true;
+  let fishAuto = false;
+  let audioContext: AudioContext | null = null;
+  let suppressWakeUntil = 0;
+  let pendingFishing = false;
+  let launchFishing = false;
   const depths = new Map<KeyPlacement, number>();
   const mouse = { ...mouseHome };
   const workstation = { pressDepths: depths, mouse, devicesFacePet: false };
@@ -260,12 +276,18 @@ async function startBearScene(
       speech.enabled = settings.preferences.bubbleEnabled;
       speech.setBirthday(settings.preferences.birthday);
       applyTheme(settings.preferences.theme);
+      applyAccessory(settings.preferences.accessory);
       comboEnabled = settings.preferences.comboEnabled;
       hourlyChime = settings.preferences.hourlyChime;
+      fishSound = settings.preferences.fishSound;
+      fishAuto = settings.preferences.fishAuto;
+      launchFishing = settings.startFishing === true;
       petProfile = settings.profile ?? null;
+      lastLevel = levelFor(settings.profile?.intimacy ?? 30).level;
+      speech.level = lastLevel;
       todayStatsBase = settings.stats?.today
         ? { ...settings.stats.today }
-        : { keys: 0, headRubs: 0, cheekPinches: 0, boops: 0, feeds: 0, fishingSessions: 0, fishingMs: 0 };
+        : { keys: 0, headRubs: 0, cheekPinches: 0, boops: 0, feeds: 0, fishingSessions: 0, fishingMs: 0, fishCaught: 0 };
       mood = moodFor(settings.profile);
       speech.mood = mood;
       // touch 之前读取的最近使用日才是"这次启动前"的日期，用于久别问候。
@@ -341,7 +363,7 @@ async function startBearScene(
   let boop: { startedAt: number; tilt: number } | null = null;
   let lastBoopAt = -Infinity;
   let lastHeadTap: { at: number; x: number; y: number } | null = null;
-  const statsDelta = { keys: 0, headRubs: 0, cheekPinches: 0, boops: 0, feeds: 0, fishingSessions: 0, fishingMs: 0 };
+  const statsDelta = { keys: 0, headRubs: 0, cheekPinches: 0, boops: 0, feeds: 0, fishingSessions: 0, fishingMs: 0, fishCaught: 0 };
   let fishingStartedAt: number | null = null;
 
   function setProjectionEnabled(enabled: boolean): void {
@@ -361,6 +383,15 @@ async function startBearScene(
     speech.setProfile(profile, profile.lastSeenDay);
     mood = moodFor(profile);
     speech.mood = mood;
+    const level = levelFor(profile.intimacy);
+    speech.level = level.level;
+    if (level.level > lastLevel) {
+      lastLevel = level.level;
+      for (let i = 0; i < 6; i += 1) window.setTimeout(spawnHeart, i * 80);
+      speech.say('levelUp', { force: true });
+    } else {
+      lastLevel = Math.max(lastLevel, level.level);
+    }
   }
 
   const wishTargets: Record<WishKind, number> = {
@@ -379,6 +410,7 @@ async function startBearScene(
       feeds: todayStatsBase.feeds + statsDelta.feeds,
       fishingSessions: todayStatsBase.fishingSessions + statsDelta.fishingSessions,
       fishingMs: todayStatsBase.fishingMs + statsDelta.fishingMs,
+      fishCaught: todayStatsBase.fishCaught + statsDelta.fishCaught,
     };
   }
 
@@ -554,6 +586,21 @@ async function startBearScene(
     return Math.min(lastActivityAt + idleDelayMs, nextShortIdleAt()) - now;
   }
 
+  function startFishingNow(): void {
+    if (exitStartedAt !== null || characterSwitch) return;
+    if (entranceStartedAt !== null) {
+      pendingFishing = true;
+      return;
+    }
+    pendingFishing = false;
+    wakeFromIdle();
+    const now = performance.now();
+    startIdle('fishing', now);
+    scheduleIdleTick(now);
+    updateSceneLabel();
+    scheduleMotion();
+  }
+
   function startIdle(kind: IdleKind, now: number): void {
     activeIdle = { kind, startedAt: now };
     pendingSleep = false;
@@ -563,6 +610,10 @@ async function startBearScene(
     if (kind === 'fishing') {
       statsDelta.fishingSessions += 1;
       fishingStartedAt = now;
+      fishScore = 0;
+      fishCombo = 0;
+      fishComboAt = -Infinity;
+      updateFishBadge();
     }
     if (kind === 'fishing' || kind === 'phone' || kind === 'sleep') speech.say(kind);
   }
@@ -574,6 +625,7 @@ async function startBearScene(
     if (activeIdle.kind === 'fishing' && fishingStartedAt !== null) {
       statsDelta.fishingMs += Math.max(0, now - fishingStartedAt);
       fishingStartedAt = null;
+      fishBadge.hidden = true;
       maybeCompleteWish();
     }
     if (reducedMotion.matches) {
@@ -661,6 +713,7 @@ async function startBearScene(
     const now = performance.now();
     ctx.setTransform(canvas.width / scene.width, 0, 0, canvas.height / scene.height, 0, 0);
     ctx.clearRect(0, 0, scene.width, scene.height);
+    fishBadge.hidden = true;
     if (exitStartedAt !== null) {
       const elapsed = Math.min(now - exitStartedAt, exitMs);
       headHitArea = null;
@@ -734,6 +787,8 @@ async function startBearScene(
       const titleOpacity = smoothStep((amount - 0.82) / 0.18);
       drawSceneChair(ctx, character, { swivel: 1 });
       headHitArea = drawFishingFrame(ctx, character, elapsed, titleOpacity);
+      fishBadge.hidden = false;
+      updateFishBadge();
       // 唤醒时先把当前拍鱼动作收回交接帧，再沿同一段坐姿动画返回。
       const exitFrom = Math.min(1, fishing.elapsedMs / fishingEnterMs);
       if (idleExit?.kind === 'fishing' && amount < exitFrom && exitFrom > fishingHandoff) {
@@ -768,6 +823,7 @@ async function startBearScene(
     lastActivityAt = now;
     updateSceneLabel();
     speech.greet();
+    if (pendingFishing) startFishingNow();
   }
 
   function updateCharacterSwitch(now: number): void {
@@ -832,8 +888,13 @@ async function startBearScene(
     scheduleIdleTick(now);
   }
 
-  function recordActivity(): void {
-    if (inputEnabled) wakeFromIdle();
+  function recordActivity(source: 'user' | 'mouseMove' | 'mouseClick' = 'user'): void {
+    if (!inputEnabled) return;
+    const now = performance.now();
+    if (now < suppressWakeUntil) return;
+    // 摸鱼小游戏期间，鼠标移动/按键都用于瞄准与点击；键盘和点击桌宠其他区域才唤醒。
+    if (source !== 'user' && activeIdle?.kind === 'fishing' && idleExit === null) return;
+    wakeFromIdle();
   }
 
   function wakeFromIdle(): void {
@@ -1099,7 +1160,7 @@ async function startBearScene(
 
   window.addEventListener('pointermove', (event) => {
     if (event.pointerType !== 'mouse' || !inputEnabled) return;
-    recordActivity();
+    recordActivity('mouseMove');
     if (cheekPinchGesture?.pointerId === event.pointerId) {
       if ((event.buttons & 1) === 0) {
         if (stopCheekPinch()) scheduleMotion();
@@ -1161,7 +1222,7 @@ async function startBearScene(
 
   document.documentElement.addEventListener('pointerleave', (event) => {
     if (event.pointerType !== 'mouse') return;
-    recordActivity();
+    recordActivity('mouseMove');
     if (nativeMouse || !pointer) return;
     resetPointer();
     scheduleMotion();
@@ -1194,6 +1255,87 @@ async function startBearScene(
 
   function isOnEar(point: MousePosition): boolean {
     return hitTestHead(headHitArea?.ear, point);
+  }
+
+  function isOnFish(point: MousePosition): boolean {
+    return hitTestHead(headHitArea?.fish, point);
+  }
+
+  function updateFishBadge(): void {
+    const today = todayStatsBase.fishCaught + statsDelta.fishCaught;
+    fishBadge.textContent = `🐟 摸鱼值 ${fishScore}${fishCombo > 1 ? ` ×${fishCombo}` : ''} · 今日 ${today}`;
+  }
+
+  const fishPhrases = ['摸鱼值 +1', '功德 +1', '带薪摸鱼', '老板没看见', '鱼：别拍了', '再摸一条', '摸鱼中，勿扰'];
+
+  function playKnockSound(auto = false): void {
+    if (!fishSound) return;
+    try {
+      audioContext ??= new AudioContext();
+      const ctx = audioContext;
+      if (ctx.state === 'suspended') void ctx.resume();
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(340, now);
+      osc.frequency.exponentialRampToValueAtTime(120, now + 0.09);
+      gain.gain.setValueAtTime(auto ? 0.07 : 0.16, now);
+      gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.13);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.14);
+    } catch {
+      // 音频不可用时静默降级。
+    }
+  }
+
+  function spawnFishFeedback(text: string): void {
+    const left = 45 + (Math.random() - 0.5) * 16;
+    const top = 58 + (Math.random() - 0.5) * 10;
+    const pop = document.createElement('span');
+    pop.className = 'fish-pop';
+    pop.textContent = text;
+    pop.style.left = `${left}%`;
+    pop.style.top = `${top}%`;
+    stage.append(pop);
+    window.setTimeout(() => pop.remove(), 900);
+    const ripple = document.createElement('span');
+    ripple.className = 'fish-ripple';
+    ripple.style.left = `${left}%`;
+    ripple.style.top = `${top}%`;
+    stage.append(ripple);
+    window.setTimeout(() => ripple.remove(), 560);
+  }
+
+  function catchFish(auto = false): void {
+    const now = performance.now();
+    if (now - lastCatchAt < 260) return;
+    lastCatchAt = now;
+    if (!auto) suppressWakeUntil = now + 350;
+    fishScore += 1;
+    if (auto) {
+      fishCombo = 1;
+    } else {
+      fishCombo = now - fishComboAt < 1_500 ? fishCombo + 1 : 1;
+      fishComboAt = now;
+    }
+    statsDelta.fishCaught += 1;
+    playKnockSound(auto);
+    spawnFishFeedback(fishScore % 10 === 0
+      ? `第 ${fishScore} 条！`
+      : fishPhrases[Math.floor(Math.random() * fishPhrases.length)]);
+    fishBadge.classList.remove('pulse');
+    void fishBadge.offsetWidth;
+    fishBadge.classList.add('pulse');
+    if (!auto) speech.say('catch');
+    updateFishBadge();
+    if (fishScore % 5 === 0 && core) {
+      void core.invoke<PetProfile>('record_care', { todayDay: localDayNumber(), action: 'fishingCatch' })
+        .then(applyProfile)
+        .catch((error: unknown) => console.error('记录点鱼失败', error));
+    }
   }
 
   function stopHeadRub(): boolean {
@@ -1259,6 +1401,11 @@ async function startBearScene(
     const key = fishingFrameVisible || characterSwitch || entranceStartedAt !== null
       ? undefined : keyAtPoint(point.x, point.y, workstation.devicesFacePet);
     if (!key) {
+      if (event.isPrimary && event.pointerType === 'mouse' && fishingFrameVisible
+        && activeIdle?.kind === 'fishing' && !idleExit && isOnFish(point)) {
+        catchFish();
+        return;
+      }
       if (event.isPrimary && event.pointerType === 'mouse' && isOnEar(point)) {
         const tilt = point.x < scene.width / 2 ? -0.12 : 0.12;
         resetPointer();
@@ -1328,9 +1475,9 @@ async function startBearScene(
   };
   window.addEventListener('pointerup', endPointer);
   window.addEventListener('pointercancel', endPointer);
-  window.addEventListener('pointerdown', recordActivity);
-  window.addEventListener('pointerup', recordActivity);
-  window.addEventListener('wheel', recordActivity, { passive: true });
+  window.addEventListener('pointerdown', () => recordActivity());
+  window.addEventListener('pointerup', () => recordActivity());
+  window.addEventListener('wheel', () => recordActivity(), { passive: true });
   canvas.addEventListener('lostpointercapture', (event) => {
     const isGesture = cheekPinchGesture?.pointerId === event.pointerId || headRubGesture?.pointerId === event.pointerId || pendingKeyTap?.pointerId === event.pointerId;
     if (!isGesture || (event.buttons & 1) === 0) endPointer(event);
@@ -1378,8 +1525,11 @@ async function startBearScene(
       speech.enabled = payload.bubbleEnabled;
       speech.setBirthday(payload.birthday);
       applyTheme(payload.theme);
+      applyAccessory(payload.accessory);
       comboEnabled = payload.comboEnabled;
       hourlyChime = payload.hourlyChime;
+      fishSound = payload.fishSound;
+      fishAuto = payload.fishAuto;
       if (!payload.bubbleEnabled) speech.hide();
       if (!comboEnabled) comboLayer.hidden = true;
       scheduleMotion();
@@ -1402,7 +1552,9 @@ async function startBearScene(
         gazeTarget.y = 0;
       }
       if (!inputEnabled || document.hidden || exitStartedAt !== null) return;
-      if (payload.kind !== 'reset') recordActivity();
+      if (payload.kind !== 'reset') {
+        recordActivity(payload.kind === 'mouse' ? 'mouseMove' : payload.kind === 'activity' ? 'mouseClick' : 'user');
+      }
       if (payload.kind === 'mouse') {
         nativeMouse = true;
         if (payload.cursor) updateGaze(payload.cursor);
@@ -1438,6 +1590,9 @@ async function startBearScene(
           maybeCompleteWish();
         })
         .catch((error: unknown) => console.error('投喂失败', error));
+    });
+    void petWindow.listen('pet-start-fishing', () => {
+      startFishingNow();
     });
     void petWindow.listen('pet-exit', () => {
       if (exitStartedAt !== null) return;
@@ -1482,5 +1637,11 @@ async function startBearScene(
   updateIdleScene();
   window.setInterval(flushStats, 30_000);
   window.addEventListener('pagehide', flushStats);
+  window.setInterval(() => {
+    if (!fishAuto || document.hidden) return;
+    if (activeIdle?.kind !== 'fishing' || idleExit !== null) return;
+    catchFish(true);
+  }, 1_000);
   scheduleChime();
+  if (launchFishing) startFishingNow();
 }

@@ -49,6 +49,9 @@ struct Preferences {
     theme: Theme,
     combo_enabled: bool,
     hourly_chime: bool,
+    accessory: String,
+    fish_sound: bool,
+    fish_auto: bool,
 }
 
 /// 自定义配色：毛色/腮红/键帽/投影光柱，其余颜色由主色派生。
@@ -95,6 +98,9 @@ impl Default for Preferences {
             theme: Theme::default(),
             combo_enabled: true,
             hourly_chime: true,
+            accessory: "none".into(),
+            fish_sound: true,
+            fish_auto: false,
         }
     }
 }
@@ -114,6 +120,9 @@ pub enum PreferenceChange {
     Theme(Theme),
     ComboEnabled(bool),
     HourlyChime(bool),
+    Accessory(String),
+    FishSound(bool),
+    FishAuto(bool),
     Autostart(bool),
     #[cfg(target_os = "macos")]
     OverFullscreen(bool),
@@ -159,8 +168,11 @@ pub struct Profile {
     total_feeds: u32,
     care_day: Option<u32>,
     rub_points_today: u32,
+    fish_points_today: u32,
     checkin_streak: u32,
     best_streak: u32,
+    #[serde(default)]
+    best_intimacy: u32,
     wish_day: Option<u32>,
     wish_kind: Option<WishKind>,
     wish_done: bool,
@@ -177,6 +189,7 @@ impl Profile {
             self.care_day = Some(today);
             self.feeds_today = 0;
             self.rub_points_today = 0;
+            self.fish_points_today = 0;
         }
         if self.wish_day != Some(today) {
             self.wish_day = Some(today);
@@ -197,6 +210,7 @@ pub struct Counters {
     feeds: u64,
     fishing_sessions: u64,
     fishing_ms: u64,
+    fish_caught: u64,
 }
 
 impl Counters {
@@ -208,6 +222,7 @@ impl Counters {
         self.feeds = self.feeds.saturating_add(other.feeds);
         self.fishing_sessions = self.fishing_sessions.saturating_add(other.fishing_sessions);
         self.fishing_ms = self.fishing_ms.saturating_add(other.fishing_ms);
+        self.fish_caught = self.fish_caught.saturating_add(other.fish_caught);
     }
 }
 
@@ -281,6 +296,7 @@ pub struct Desktop {
     file: Mutex<SettingsFile>,
     base_size: LogicalSize<f64>,
     settings_window: Mutex<()>,
+    start_fishing: bool,
     #[cfg(any(windows, target_os = "macos"))]
     visible: AtomicBool,
     #[cfg(any(windows, target_os = "macos"))]
@@ -323,6 +339,7 @@ pub struct PetSettings {
     autostart: bool,
     profile: Profile,
     stats: Stats,
+    start_fishing: bool,
     #[cfg(windows)]
     game_mode: bool,
     #[cfg(target_os = "macos")]
@@ -354,6 +371,7 @@ pub fn get_pet_settings(app: AppHandle, desktop: State<'_, Desktop>) -> PetSetti
         autostart: app.autolaunch().is_enabled().unwrap_or(false),
         profile,
         stats,
+        start_fishing: desktop.start_fishing,
         #[cfg(windows)]
         game_mode: crate::game_mode::is_elevated(),
         #[cfg(target_os = "macos")]
@@ -405,6 +423,7 @@ pub fn touch_profile(desktop: State<'_, Desktop>, today_day: u32) -> Result<Prof
             next.roll_day(today_day);
         }
     }
+    next.best_intimacy = next.best_intimacy.max(next.intimacy);
     if next != current {
         file.saved.profile = next;
         if let Some(task) = file.pending_save.take() {
@@ -428,6 +447,7 @@ pub enum CareAction {
     HeadRub,
     CheekPinch,
     Boop,
+    FishingCatch,
 }
 
 /// 投喂：当日首次 +5，其余 +3；首次投喂推进连续天数。
@@ -456,6 +476,7 @@ pub fn feed_pet(
         .intimacy
         .saturating_add(if first_today { 5 } else { 3 })
         .min(100);
+    next.best_intimacy = next.best_intimacy.max(next.intimacy);
     if first_today {
         next.feed_streak = if next.last_fed_day == Some(today_day.saturating_sub(1)) {
             next.feed_streak.saturating_add(1)
@@ -499,6 +520,12 @@ pub fn record_care(
     if matches!(action, CareAction::HeadRub) && next.rub_points_today < 10 {
         next.rub_points_today += 1;
         next.intimacy = next.intimacy.saturating_add(1).min(100);
+        next.best_intimacy = next.best_intimacy.max(next.intimacy);
+    }
+    if matches!(action, CareAction::FishingCatch) && next.fish_points_today < 5 {
+        next.fish_points_today += 1;
+        next.intimacy = next.intimacy.saturating_add(1).min(100);
+        next.best_intimacy = next.best_intimacy.max(next.intimacy);
     }
     if next != current {
         file.saved.profile = next;
@@ -525,6 +552,7 @@ pub fn complete_wish(desktop: State<'_, Desktop>, today_day: u32) -> Result<Prof
     let mut next = current;
     next.wish_done = true;
     next.intimacy = next.intimacy.saturating_add(5).min(100);
+    next.best_intimacy = next.best_intimacy.max(next.intimacy);
     file.saved.profile = next;
     if let Some(task) = file.pending_save.take() {
         task.abort();
@@ -606,6 +634,9 @@ pub fn set_pet_preference(
             | PreferenceChange::Theme(_)
             | PreferenceChange::ComboEnabled(_)
             | PreferenceChange::HourlyChime(_)
+            | PreferenceChange::Accessory(_)
+            | PreferenceChange::FishSound(_)
+            | PreferenceChange::FishAuto(_)
     );
     let deferred_save = matches!(
         &change,
@@ -675,6 +706,14 @@ pub fn set_pet_preference(
         },
         PreferenceChange::ComboEnabled(value) => file.saved.preferences.combo_enabled = value,
         PreferenceChange::HourlyChime(value) => file.saved.preferences.hourly_chime = value,
+        PreferenceChange::Accessory(value) => {
+            file.saved.preferences.accessory = match value.as_str() {
+                "hat" | "scarf" | "badge" | "halo" => value,
+                _ => "none".into(),
+            };
+        }
+        PreferenceChange::FishSound(value) => file.saved.preferences.fish_sound = value,
+        PreferenceChange::FishAuto(value) => file.saved.preferences.fish_auto = value,
         PreferenceChange::Autostart(_) => unreachable!(),
         #[cfg(target_os = "macos")]
         PreferenceChange::OverFullscreen(value) => file.saved.macos_over_fullscreen = value,
@@ -836,10 +875,12 @@ pub fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     let macos_input_paused = file.saved.macos_input_paused;
     #[cfg(target_os = "macos")]
     let macos_over_fullscreen = file.saved.macos_over_fullscreen;
+    let start_fishing = std::env::args().any(|arg| arg == "--fishing");
     app.manage(Desktop {
         file: Mutex::new(file),
         base_size: LogicalSize::new(config.width, config.height),
         settings_window: Mutex::new(()),
+        start_fishing,
         #[cfg(any(windows, target_os = "macos"))]
         visible: AtomicBool::new(true),
         #[cfg(any(windows, target_os = "macos"))]
@@ -1091,6 +1132,7 @@ fn setup_tray(app: &App, tray: &TrayIcon) -> tauri::Result<()> {
         .items(&[&items.visibility, &items.pause, &items.click_through])
         .text("feed-tea", "投喂热茶")
         .text("feed-boba", "投喂珍珠奶茶")
+        .text("start-fishing", "去摸鱼")
         .text("reset-position", "重置位置")
         .separator()
         .text("quit", "退出")
@@ -1111,6 +1153,7 @@ fn setup_tray(app: &App, tray: &TrayIcon) -> tauri::Result<()> {
             "click-through" => MenuAction::EnablePassThrough,
             "feed-tea" => MenuAction::FeedTea,
             "feed-boba" => MenuAction::FeedBoba,
+            "start-fishing" => MenuAction::StartFishing,
             "reset-position" => MenuAction::Reset,
             "quit" => MenuAction::Quit,
             _ => return,
@@ -1157,6 +1200,7 @@ pub enum MenuAction {
     Quit,
     FeedTea,
     FeedBoba,
+    StartFishing,
 }
 
 #[cfg(any(windows, target_os = "macos"))]
@@ -1230,6 +1274,10 @@ pub fn run_menu_action(app: &AppHandle, action: MenuAction) -> Result<(), String
                     FeedKind::Boba
                 };
                 let _ = window.emit("pet-feed", kind);
+            }
+            MenuAction::StartFishing => {
+                set_visible(&window, &desktop, true)?;
+                let _ = window.emit("pet-start-fishing", ());
             }
             MenuAction::Quit => unreachable!(),
         }
