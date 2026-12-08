@@ -299,7 +299,6 @@ pub struct Desktop {
     file: Mutex<SettingsFile>,
     base_size: LogicalSize<f64>,
     settings_window: Mutex<()>,
-    start_fishing: bool,
     #[cfg(any(windows, target_os = "macos"))]
     visible: AtomicBool,
     #[cfg(any(windows, target_os = "macos"))]
@@ -342,7 +341,6 @@ pub struct PetSettings {
     autostart: bool,
     profile: Profile,
     stats: Stats,
-    start_fishing: bool,
     #[cfg(windows)]
     game_mode: bool,
     #[cfg(target_os = "macos")]
@@ -374,7 +372,6 @@ pub fn get_pet_settings(app: AppHandle, desktop: State<'_, Desktop>) -> PetSetti
         autostart: app.autolaunch().is_enabled().unwrap_or(false),
         profile,
         stats,
-        start_fishing: desktop.start_fishing,
         #[cfg(windows)]
         game_mode: crate::game_mode::is_elevated(),
         #[cfg(target_os = "macos")]
@@ -885,12 +882,10 @@ pub fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     let macos_input_paused = file.saved.macos_input_paused;
     #[cfg(target_os = "macos")]
     let macos_over_fullscreen = file.saved.macos_over_fullscreen;
-    let start_fishing = std::env::args().any(|arg| arg == "--fishing");
     app.manage(Desktop {
         file: Mutex::new(file),
         base_size: LogicalSize::new(config.width, config.height),
         settings_window: Mutex::new(()),
-        start_fishing,
         #[cfg(any(windows, target_os = "macos"))]
         visible: AtomicBool::new(true),
         #[cfg(any(windows, target_os = "macos"))]

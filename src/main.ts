@@ -253,7 +253,6 @@ async function startBearScene(
   let audioContext: AudioContext | null = null;
   let suppressWakeUntil = 0;
   let pendingFishing = false;
-  let launchFishing = false;
   const depths = new Map<KeyPlacement, number>();
   const mouse = { ...mouseHome };
   const workstation = { pressDepths: depths, mouse, devicesFacePet: false };
@@ -282,7 +281,6 @@ async function startBearScene(
       hourlyChime = settings.preferences.hourlyChime;
       fishSound = settings.preferences.fishSound;
       fishAuto = settings.preferences.fishAuto;
-      launchFishing = settings.startFishing === true;
       petProfile = settings.profile ?? null;
       lastLevel = levelFor(settings.profile?.intimacy ?? 30).level;
       speech.level = lastLevel;
@@ -1645,5 +1643,4 @@ async function startBearScene(
     catchFish(true);
   }, 1_000);
   scheduleChime();
-  if (launchFishing) startFishingNow();
 }
