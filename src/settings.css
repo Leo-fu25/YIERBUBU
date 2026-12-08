@@ -311,3 +311,148 @@ h2 {
 #companion-stats:empty {
   display: none;
 }
+
+.companion-summary {
+  display: grid;
+  gap: 10px;
+  margin: 10px 0 8px;
+}
+
+.companion-hero {
+  padding: 12px 14px;
+  border: 1px solid #f0ddd4;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #fff7f2, #ffeef2);
+}
+
+.companion-hero-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  font-size: 14px;
+}
+
+.companion-hero-top strong {
+  color: #b04a63;
+  font-size: 19px;
+  font-variant-numeric: tabular-nums;
+}
+
+.companion-mood {
+  color: #725347;
+  font-size: 12px;
+}
+
+.companion-bar {
+  height: 8px;
+  margin: 8px 0 6px;
+  border-radius: 999px;
+  background: #f2e2da;
+  overflow: hidden;
+}
+
+.companion-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #f08ba6, #e86a8a);
+}
+
+.companion-bar.wish i {
+  background: linear-gradient(90deg, #f3c67a, #e8a94a);
+}
+
+.companion-meta {
+  color: #725347;
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.companion-card {
+  padding: 10px 14px;
+  border: 1px solid #f0e4dd;
+  border-radius: 12px;
+  background: #fffdfa;
+}
+
+.companion-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: #725347;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.companion-badge {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: #f3e8e0;
+  color: #8a5b4a;
+  font-size: 11px;
+}
+
+.companion-badge.done {
+  background: #e6f4ea;
+  color: #2f7d4a;
+}
+
+.companion-wish-label {
+  margin-top: 4px;
+  color: #432c25;
+  font-size: 14px;
+}
+
+.companion-hint {
+  margin-top: 4px;
+  color: #8a6a5c;
+  font-size: 12px;
+}
+
+.companion-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+
+.companion-stats-grid div {
+  padding: 8px 4px;
+  border: 1px solid #f0e4dd;
+  border-radius: 10px;
+  background: #fffdfa;
+  text-align: center;
+}
+
+.companion-stats-grid span {
+  display: block;
+  color: #8a6a5c;
+  font-size: 11px;
+}
+
+.companion-stats-grid strong {
+  color: #5a3a2e;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+
+.companion-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: #725347;
+  font-size: 12px;
+}
+
+.title-badge {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #fff3d6;
+  color: #8a6116;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.title-next {
+  color: #8a6a5c;
+}
