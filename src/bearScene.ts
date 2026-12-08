@@ -48,14 +48,39 @@ function drawAccessory(ctx: CanvasRenderingContext2D): void {
     ctx.fill();
     ctx.stroke();
   } else if (accessory === 'scarf') {
+    // 绕颈的弧形围巾
     ctx.beginPath();
-    ctx.roundRect(74, 150, 92, 16, 8);
+    ctx.moveTo(78, 138);
+    ctx.bezierCurveTo(94, 149, 146, 149, 162, 138);
+    ctx.lineTo(168, 152);
+    ctx.bezierCurveTo(150, 165, 90, 165, 72, 152);
+    ctx.closePath();
     ctx.fillStyle = '#d9534f';
     ctx.fill();
     ctx.stroke();
+    // 褶皱
+    ctx.save();
+    ctx.strokeStyle = 'rgba(120, 30, 30, .45)';
+    ctx.lineWidth = 1.8;
     ctx.beginPath();
-    ctx.arc(86, 157, 7, 0, Math.PI * 2);
-    ctx.fillStyle = '#e46b66';
+    ctx.moveTo(92, 147);
+    ctx.quadraticCurveTo(120, 154, 148, 147);
+    ctx.stroke();
+    ctx.restore();
+    // 左侧结
+    ctx.beginPath();
+    ctx.roundRect(74, 140, 18, 22, 8);
+    ctx.fillStyle = '#c9433f';
+    ctx.fill();
+    ctx.stroke();
+    // 短尾向左飘
+    ctx.beginPath();
+    ctx.moveTo(76, 154);
+    ctx.quadraticCurveTo(60, 150, 52, 142);
+    ctx.quadraticCurveTo(50, 156, 58, 164);
+    ctx.quadraticCurveTo(68, 164, 80, 160);
+    ctx.closePath();
+    ctx.fillStyle = '#c9433f';
     ctx.fill();
     ctx.stroke();
   } else if (accessory === 'badge') {
