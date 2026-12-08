@@ -9,6 +9,10 @@ import { defaultTheme } from './themeDefaults';
 const form = document.querySelector<HTMLFormElement>('#settings')!;
 const fields = document.querySelector<HTMLFieldSetElement>('#settings-fields')!;
 const status = document.querySelector<HTMLParagraphElement>('#settings-status')!;
+const autosave = document.querySelector<HTMLParagraphElement>('#autosave')!;
+const appVersion = document.querySelector<HTMLSpanElement>('#app-version')!;
+const tabs = [...document.querySelectorAll<HTMLButtonElement>('.tabs [role="tab"]')];
+const panels = [...document.querySelectorAll<HTMLElement>('[data-panel]')];
 const ranges = (['scale', 'opacity'] as const).map((kind) => ({
   kind,
   input: document.querySelector<HTMLInputElement>(`#pet-${kind}`)!,
@@ -29,6 +33,32 @@ const themeInputs: Record<keyof ThemeColors, HTMLInputElement> = {
   bubuBeam: document.querySelector<HTMLInputElement>('#theme-bubu-beam')!,
 };
 const themeReset = document.querySelector<HTMLButtonElement>('#theme-reset')!;
+
+function selectTab(name: string): void {
+  for (const tab of tabs) {
+    const active = tab.dataset.tab === name;
+    tab.setAttribute('aria-selected', String(active));
+    tab.tabIndex = active ? 0 : -1;
+  }
+  for (const panel of panels) panel.hidden = panel.dataset.panel !== name;
+}
+
+tabs.forEach((tab, index) => {
+  tab.addEventListener('click', () => {
+    selectTab(tab.dataset.tab!);
+    history.replaceState(null, '', `#${tab.dataset.tab}`);
+  });
+  tab.addEventListener('keydown', (event) => {
+    if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
+    event.preventDefault();
+    const next = (index + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+    tabs[next].focus();
+    selectTab(tabs[next].dataset.tab!);
+    history.replaceState(null, '', `#${tabs[next].dataset.tab}`);
+  });
+});
+const initialTab = location.hash.slice(1);
+selectTab(panels.some((panel) => panel.dataset.panel === initialTab) ? initialTab : 'appearance');
 const gameMode = document.querySelector<HTMLElement>('#game-mode')!;
 const gameModeAction = document.querySelector<HTMLButtonElement>('#game-mode-action')!;
 const gameModeActive = document.querySelector<HTMLSpanElement>('#game-mode-active')!;
@@ -343,6 +373,12 @@ async function savePreference(change: PreferenceChange): Promise<void> {
   try {
     await tauri?.core.invoke('set_pet_preference', { change });
     status.hidden = true;
+    autosave.textContent = '已保存';
+    autosave.dataset.state = 'saved';
+    window.setTimeout(() => {
+      autosave.textContent = '设置会自动保存';
+      delete autosave.dataset.state;
+    }, 1_500);
   } catch (error) {
     showError('保存设置失败。', error);
   }
@@ -391,3 +427,10 @@ form.addEventListener('change', (event) => {
 });
 
 void loadSettings();
+void tauri?.core.invoke<string>('app_version')
+  .then((version) => {
+    appVersion.textContent = `v${version}`;
+  })
+  .catch(() => {
+    appVersion.textContent = '';
+  });

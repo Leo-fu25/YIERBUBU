@@ -38,6 +38,7 @@ fn main() {
             desktop::record_care,
             desktop::record_stats,
             desktop::complete_wish,
+            desktop::app_version,
             desktop::open_pet_settings,
             desktop::open_pet_menu,
             #[cfg(windows)]

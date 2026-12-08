@@ -734,6 +734,11 @@ fn sanitize_birthday(value: &str) -> String {
 }
 
 #[tauri::command]
+pub fn app_version(app: AppHandle) -> String {
+    app.package_info().version.to_string()
+}
+
+#[tauri::command]
 pub async fn open_pet_settings(app: AppHandle) -> Result<(), String> {
     async_runtime::spawn_blocking(move || show_settings(&app))
         .await
