@@ -37,6 +37,8 @@ export interface PetPreferences {
   hourlyChime: boolean;
   /** 当前佩戴的配饰 id：none/hat/scarf/badge/halo。 */
   accessory: string;
+  /** 摸鱼敲击音效开关。 */
+  fishSound: boolean;
 }
 
 export type WishKind = 'headRubs' | 'feed' | 'fishing' | 'keys';

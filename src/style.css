@@ -425,3 +425,58 @@ h1 {
 .fish-badge[hidden] {
   display: none;
 }
+
+.fish-badge.pulse {
+  animation: fish-badge-pop 220ms ease-out;
+}
+
+@keyframes fish-badge-pop {
+  0% { transform: scale(.9); }
+  60% { transform: scale(1.08); }
+  100% { transform: scale(1); }
+}
+
+.fish-pop {
+  position: absolute;
+  z-index: 3;
+  color: #23606e;
+  font-size: clamp(11px, 3.2cqw, 14px);
+  font-weight: 800;
+  pointer-events: none;
+  text-shadow: 0 1px 0 rgb(255 255 255 / 75%);
+  transform: translate(-50%, 6px);
+  animation: fish-pop-up 900ms ease-out forwards;
+}
+
+@keyframes fish-pop-up {
+  0% { opacity: 0; transform: translate(-50%, 6px) scale(.8); }
+  15% { opacity: 1; }
+  100% { opacity: 0; transform: translate(-50%, -46px) scale(1.05); }
+}
+
+.fish-ripple {
+  position: absolute;
+  z-index: 2;
+  width: 26px;
+  height: 26px;
+  margin: -13px 0 0 -13px;
+  border: 2px solid rgb(70 170 190 / 65%);
+  border-radius: 50%;
+  pointer-events: none;
+  animation: fish-ripple 520ms ease-out forwards;
+}
+
+@keyframes fish-ripple {
+  from { opacity: .8; transform: scale(.4); }
+  to { opacity: 0; transform: scale(1.8); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fish-badge.pulse,
+  .fish-ripple { animation: none; }
+  .fish-pop { animation: fish-pop-fade 700ms linear forwards; }
+  @keyframes fish-pop-fade {
+    0%, 70% { opacity: 1; transform: translate(-50%, 0); }
+    100% { opacity: 0; transform: translate(-50%, 0); }
+  }
+}

@@ -248,6 +248,8 @@ async function startBearScene(
   let fishCombo = 0;
   let fishComboAt = -Infinity;
   let lastCatchAt = -Infinity;
+  let fishSound = true;
+  let audioContext: AudioContext | null = null;
   let suppressWakeUntil = 0;
   let pendingFishing = false;
   let launchFishing = false;
@@ -276,6 +278,7 @@ async function startBearScene(
       applyAccessory(settings.preferences.accessory);
       comboEnabled = settings.preferences.comboEnabled;
       hourlyChime = settings.preferences.hourlyChime;
+      fishSound = settings.preferences.fishSound;
       launchFishing = settings.startFishing === true;
       petProfile = settings.profile ?? null;
       lastLevel = levelFor(settings.profile?.intimacy ?? 30).level;
@@ -883,12 +886,12 @@ async function startBearScene(
     scheduleIdleTick(now);
   }
 
-  function recordActivity(fromMouseMove = false): void {
+  function recordActivity(source: 'user' | 'mouseMove' | 'mouseClick' = 'user'): void {
     if (!inputEnabled) return;
     const now = performance.now();
     if (now < suppressWakeUntil) return;
-    // 摸鱼小游戏期间允许移动鼠标瞄准，不因此唤醒；键盘/点击/滚轮仍会唤醒。
-    if (fromMouseMove && activeIdle?.kind === 'fishing' && idleExit === null) return;
+    // 摸鱼小游戏期间，鼠标移动/按键都用于瞄准与点击；键盘和点击桌宠其他区域才唤醒。
+    if (source !== 'user' && activeIdle?.kind === 'fishing' && idleExit === null) return;
     wakeFromIdle();
   }
 
@@ -1155,7 +1158,7 @@ async function startBearScene(
 
   window.addEventListener('pointermove', (event) => {
     if (event.pointerType !== 'mouse' || !inputEnabled) return;
-    recordActivity(true);
+    recordActivity('mouseMove');
     if (cheekPinchGesture?.pointerId === event.pointerId) {
       if ((event.buttons & 1) === 0) {
         if (stopCheekPinch()) scheduleMotion();
@@ -1217,7 +1220,7 @@ async function startBearScene(
 
   document.documentElement.addEventListener('pointerleave', (event) => {
     if (event.pointerType !== 'mouse') return;
-    recordActivity(true);
+    recordActivity('mouseMove');
     if (nativeMouse || !pointer) return;
     resetPointer();
     scheduleMotion();
@@ -1258,7 +1261,50 @@ async function startBearScene(
 
   function updateFishBadge(): void {
     const today = todayStatsBase.fishCaught + statsDelta.fishCaught;
-    fishBadge.textContent = `🐟 本局 ${fishScore}${fishCombo > 1 ? ` ×${fishCombo}` : ''} · 今日 ${today}`;
+    fishBadge.textContent = `🐟 摸鱼值 ${fishScore}${fishCombo > 1 ? ` ×${fishCombo}` : ''} · 今日 ${today}`;
+  }
+
+  const fishPhrases = ['摸鱼值 +1', '功德 +1', '带薪摸鱼', '老板没看见', '鱼：别拍了', '再摸一条', '摸鱼中，勿扰'];
+
+  function playKnockSound(): void {
+    if (!fishSound) return;
+    try {
+      audioContext ??= new AudioContext();
+      const ctx = audioContext;
+      if (ctx.state === 'suspended') void ctx.resume();
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(340, now);
+      osc.frequency.exponentialRampToValueAtTime(120, now + 0.09);
+      gain.gain.setValueAtTime(0.16, now);
+      gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.13);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.14);
+    } catch {
+      // 音频不可用时静默降级。
+    }
+  }
+
+  function spawnFishFeedback(text: string): void {
+    const left = 45 + (Math.random() - 0.5) * 16;
+    const top = 58 + (Math.random() - 0.5) * 10;
+    const pop = document.createElement('span');
+    pop.className = 'fish-pop';
+    pop.textContent = text;
+    pop.style.left = `${left}%`;
+    pop.style.top = `${top}%`;
+    stage.append(pop);
+    window.setTimeout(() => pop.remove(), 900);
+    const ripple = document.createElement('span');
+    ripple.className = 'fish-ripple';
+    ripple.style.left = `${left}%`;
+    ripple.style.top = `${top}%`;
+    stage.append(ripple);
+    window.setTimeout(() => ripple.remove(), 560);
   }
 
   function catchFish(): void {
@@ -1270,6 +1316,13 @@ async function startBearScene(
     fishCombo = now - fishComboAt < 1_500 ? fishCombo + 1 : 1;
     fishComboAt = now;
     statsDelta.fishCaught += 1;
+    playKnockSound();
+    spawnFishFeedback(fishScore % 10 === 0
+      ? `第 ${fishScore} 条！`
+      : fishPhrases[Math.floor(Math.random() * fishPhrases.length)]);
+    fishBadge.classList.remove('pulse');
+    void fishBadge.offsetWidth;
+    fishBadge.classList.add('pulse');
     speech.say('catch');
     updateFishBadge();
     if (fishScore % 5 === 0 && core) {
@@ -1469,6 +1522,7 @@ async function startBearScene(
       applyAccessory(payload.accessory);
       comboEnabled = payload.comboEnabled;
       hourlyChime = payload.hourlyChime;
+      fishSound = payload.fishSound;
       if (!payload.bubbleEnabled) speech.hide();
       if (!comboEnabled) comboLayer.hidden = true;
       scheduleMotion();
@@ -1491,7 +1545,9 @@ async function startBearScene(
         gazeTarget.y = 0;
       }
       if (!inputEnabled || document.hidden || exitStartedAt !== null) return;
-      if (payload.kind !== 'reset') recordActivity(payload.kind === 'mouse');
+      if (payload.kind !== 'reset') {
+        recordActivity(payload.kind === 'mouse' ? 'mouseMove' : payload.kind === 'activity' ? 'mouseClick' : 'user');
+      }
       if (payload.kind === 'mouse') {
         nativeMouse = true;
         if (payload.cursor) updateGaze(payload.cursor);

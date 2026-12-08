@@ -50,6 +50,7 @@ struct Preferences {
     combo_enabled: bool,
     hourly_chime: bool,
     accessory: String,
+    fish_sound: bool,
 }
 
 /// 自定义配色：毛色/腮红/键帽/投影光柱，其余颜色由主色派生。
@@ -97,6 +98,7 @@ impl Default for Preferences {
             combo_enabled: true,
             hourly_chime: true,
             accessory: "none".into(),
+            fish_sound: true,
         }
     }
 }
@@ -117,6 +119,7 @@ pub enum PreferenceChange {
     ComboEnabled(bool),
     HourlyChime(bool),
     Accessory(String),
+    FishSound(bool),
     Autostart(bool),
     #[cfg(target_os = "macos")]
     OverFullscreen(bool),
@@ -629,6 +632,7 @@ pub fn set_pet_preference(
             | PreferenceChange::ComboEnabled(_)
             | PreferenceChange::HourlyChime(_)
             | PreferenceChange::Accessory(_)
+            | PreferenceChange::FishSound(_)
     );
     let deferred_save = matches!(
         &change,
@@ -704,6 +708,7 @@ pub fn set_pet_preference(
                 _ => "none".into(),
             };
         }
+        PreferenceChange::FishSound(value) => file.saved.preferences.fish_sound = value,
         PreferenceChange::Autostart(_) => unreachable!(),
         #[cfg(target_os = "macos")]
         PreferenceChange::OverFullscreen(value) => file.saved.macos_over_fullscreen = value,
