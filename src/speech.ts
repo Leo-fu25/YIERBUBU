@@ -193,6 +193,7 @@ export class Speech {
     const hour = now.getHours();
     if (hour >= 23 || hour < 5) return pick(['夜猫子 {name}，又熬夜', '该睡啦，{name}']);
     if (hour < 11) return pick(['早呀，{name}', '早上好，{name}，开工啦']);
+    if (hour < 13) return pick(['中午好，{name}', '午饭吃了吗，{name}', '中午啦，记得吃饭']);
     if (hour < 18) return pick(['下午好，{name}', '{name} 今天也在搬砖呀']);
     return pick(['晚上好，{name}', '今天也辛苦啦，{name}']);
   }

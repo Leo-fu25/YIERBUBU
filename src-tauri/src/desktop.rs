@@ -950,6 +950,17 @@ pub fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     #[cfg(target_os = "macos")]
     crate::dock_menu::install(app.handle());
     window.show()?;
+    // 开发/验收入口：以 --fishing 启动时自动进入摸鱼，便于测试点鱼小游戏。
+    #[cfg(any(windows, target_os = "macos"))]
+    if std::env::args().any(|arg| arg == "--fishing") {
+        let handle = app.handle().clone();
+        async_runtime::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(4_200)).await;
+            if let Some(window) = handle.get_webview_window("main") {
+                let _ = window.emit("pet-start-fishing", ());
+            }
+        });
+    }
     #[cfg(windows)]
     match crate::pet_input::PetInput::start(app.handle().clone()) {
         Ok(input) => {
@@ -1117,6 +1128,7 @@ fn setup_tray(app: &App, tray: &TrayIcon) -> tauri::Result<()> {
         .items(&[&items.visibility, &items.pause, &items.click_through])
         .text("feed-tea", "投喂热茶")
         .text("feed-boba", "投喂珍珠奶茶")
+        .text("start-fishing", "去摸鱼")
         .text("reset-position", "重置位置")
         .separator()
         .text("quit", "退出")
@@ -1137,6 +1149,7 @@ fn setup_tray(app: &App, tray: &TrayIcon) -> tauri::Result<()> {
             "click-through" => MenuAction::EnablePassThrough,
             "feed-tea" => MenuAction::FeedTea,
             "feed-boba" => MenuAction::FeedBoba,
+            "start-fishing" => MenuAction::StartFishing,
             "reset-position" => MenuAction::Reset,
             "quit" => MenuAction::Quit,
             _ => return,
@@ -1183,6 +1196,7 @@ pub enum MenuAction {
     Quit,
     FeedTea,
     FeedBoba,
+    StartFishing,
 }
 
 #[cfg(any(windows, target_os = "macos"))]
@@ -1256,6 +1270,10 @@ pub fn run_menu_action(app: &AppHandle, action: MenuAction) -> Result<(), String
                     FeedKind::Boba
                 };
                 let _ = window.emit("pet-feed", kind);
+            }
+            MenuAction::StartFishing => {
+                set_visible(&window, &desktop, true)?;
+                let _ = window.emit("pet-start-fishing", ());
             }
             MenuAction::Quit => unreachable!(),
         }

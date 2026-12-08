@@ -342,8 +342,8 @@ h1 {
 /* 连击层：只做展示，不拦截鼠标；放右上角，避开键盘与桌宠主体。 */
 .combo-layer {
   position: absolute;
-  top: 18%;
-  right: 4%;
+  bottom: 5%;
+  left: 4%;
   z-index: 3;
   padding: 2px 10px;
   border-radius: 999px;
@@ -409,8 +409,8 @@ h1 {
 /* 点鱼小游戏记分：摸鱼时显示在左上角。 */
 .fish-badge {
   position: absolute;
-  top: 18%;
-  right: 4%;
+  bottom: 5%;
+  left: 4%;
   z-index: 3;
   padding: 2px 10px;
   border-radius: 999px;

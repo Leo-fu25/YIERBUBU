@@ -1502,6 +1502,15 @@ async function startBearScene(
         })
         .catch((error: unknown) => console.error('投喂失败', error));
     });
+    void petWindow.listen('pet-start-fishing', () => {
+      if (exitStartedAt !== null || entranceStartedAt !== null || characterSwitch) return;
+      wakeFromIdle();
+      const now = performance.now();
+      startIdle('fishing', now);
+      scheduleIdleTick(now);
+      updateSceneLabel();
+      scheduleMotion();
+    });
     void petWindow.listen('pet-exit', () => {
       if (exitStartedAt !== null) return;
       flushStats();

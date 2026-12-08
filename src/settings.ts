@@ -6,6 +6,7 @@ import {
 import { localDayNumber } from './speech';
 import { defaultTheme } from './themeDefaults';
 import { accessories, levelFor, unlockedLevel } from './levels';
+import { changelog, currentVersion } from './changelog';
 
 const form = document.querySelector<HTMLFormElement>('#settings')!;
 const fields = document.querySelector<HTMLFieldSetElement>('#settings-fields')!;
@@ -23,6 +24,7 @@ const deviceDirection = document.querySelector<HTMLSelectElement>('#device-direc
 const nickname = document.querySelector<HTMLInputElement>('#nickname')!;
 const birthday = document.querySelector<HTMLInputElement>('#birthday')!;
 const companionSummary = document.querySelector<HTMLDivElement>('#companion-summary')!;
+const changelogEl = document.querySelector<HTMLDivElement>('#changelog')!;
 const accessoryList = document.querySelector<HTMLDivElement>('#accessory-list')!;
 const accessoryLevel = document.querySelector<HTMLSpanElement>('#accessory-level')!;
 let currentAccessory = 'none';
@@ -290,6 +292,23 @@ function themeValue(): ThemeColors {
   return value;
 }
 
+function renderChangelog(): void {
+  changelogEl.innerHTML = changelog.map((release) => `
+    <article class="release-card${release.version === currentVersion ? ' current' : ''}">
+      <header class="release-head">
+        <span class="release-version">v${release.version}</span>
+        ${release.version === currentVersion ? '<span class="release-current">当前版本</span>' : ''}
+        <span class="release-date">${release.date}</span>
+      </header>
+      <p class="release-summary">${release.summary}</p>
+      ${release.sections.map((section) => `
+        <section class="release-section">
+          <h3>${section.title}</h3>
+          <ul>${section.items.map((item) => `<li>${item}</li>`).join('')}</ul>
+        </section>`).join('')}
+    </article>`).join('');
+}
+
 function showError(message: string, error?: unknown): void {
   if (error) console.error(message, error);
   status.textContent = message;
@@ -472,3 +491,4 @@ void tauri?.core.invoke<string>('app_version')
   .catch(() => {
     appVersion.textContent = '';
   });
+renderChangelog();

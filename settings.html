@@ -16,6 +16,7 @@
           <button type="button" role="tab" id="tab-appearance" aria-controls="panel-appearance" aria-selected="true" data-tab="appearance">外观</button>
           <button type="button" role="tab" id="tab-companion" aria-controls="panel-companion" aria-selected="false" tabindex="-1" data-tab="companion">陪伴</button>
           <button type="button" role="tab" id="tab-interaction" aria-controls="panel-interaction" aria-selected="false" tabindex="-1" data-tab="interaction">交互</button>
+          <button type="button" role="tab" id="tab-updates" aria-controls="panel-updates" aria-selected="false" tabindex="-1" data-tab="updates">更新</button>
           <button type="button" role="tab" id="tab-general" aria-controls="panel-general" aria-selected="false" tabindex="-1" data-tab="general">通用</button>
         </nav>
       </header>
@@ -116,6 +117,10 @@
               </div>
               <p id="game-mode-status" role="status"></p>
             </div>
+          </section>
+
+          <section id="panel-updates" class="panel" role="tabpanel" aria-labelledby="tab-updates" data-panel="updates" hidden>
+            <div id="changelog" class="changelog"></div>
           </section>
 
           <section id="panel-general" class="panel" role="tabpanel" aria-labelledby="tab-general" data-panel="general" hidden>
