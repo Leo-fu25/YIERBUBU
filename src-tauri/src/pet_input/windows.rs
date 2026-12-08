@@ -14,7 +14,7 @@ use windows::{
         Devices::HumanInterfaceDevice::{
             HID_USAGE_GENERIC_KEYBOARD, HID_USAGE_GENERIC_MOUSE, HID_USAGE_PAGE_GENERIC,
         },
-        Foundation::{HWND, LPARAM, WPARAM},
+        Foundation::{HWND, LPARAM, POINT, RECT, WPARAM},
         System::Threading::GetCurrentThreadId,
         UI::{
             Input::{
@@ -25,9 +25,9 @@ use windows::{
                 RIDEV_INPUTSINK, RIDEV_REMOVE, RID_INPUT, RIM_TYPEKEYBOARD, RIM_TYPEMOUSE,
             },
             WindowsAndMessaging::{
-                CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW,
-                GetSystemMetrics, KillTimer, PostThreadMessageW, SetTimer, GIDC_REMOVAL,
-                HWND_MESSAGE, MSG, RIM_INPUTSINK, RI_KEY_BREAK, RI_KEY_E0, RI_KEY_E1,
+                CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetCursorPos,
+                GetMessageW, GetSystemMetrics, GetWindowRect, KillTimer, PostThreadMessageW, SetTimer,
+                GIDC_REMOVAL, HWND_MESSAGE, MSG, RIM_INPUTSINK, RI_KEY_BREAK, RI_KEY_E0, RI_KEY_E1,
                 RI_MOUSE_BUTTON_4_DOWN, RI_MOUSE_BUTTON_5_DOWN, RI_MOUSE_HWHEEL,
                 RI_MOUSE_LEFT_BUTTON_DOWN, RI_MOUSE_MIDDLE_BUTTON_DOWN, RI_MOUSE_RIGHT_BUTTON_DOWN,
                 RI_MOUSE_WHEEL, SM_CXSCREEN, SM_CXVIRTUALSCREEN, SM_CYSCREEN, SM_CYVIRTUALSCREEN,
@@ -58,6 +58,10 @@ pub struct PetInput {
 impl PetInput {
     pub fn start(app: AppHandle) -> Result<Self, Box<dyn std::error::Error>> {
         let (ready, started) = mpsc::sync_channel(1);
+        let pet_window = app
+            .get_webview_window("main")
+            .and_then(|window| window.hwnd().ok())
+            .map(|window| window.0 as usize);
         let worker = thread::Builder::new()
             .name("pet-input".into())
             .spawn(move || {
@@ -106,7 +110,8 @@ impl PetInput {
                         let thread_id = unsafe { GetCurrentThreadId() };
                         if ready.send(Ok(thread_id)).is_ok() {
                             let desktop = app.state::<Desktop>();
-                            InputState::new(app.clone(), window).run(&desktop);
+                            let pet_window = pet_window.map(|raw| HWND(raw as *mut _));
+                            InputState::new(app.clone(), window, pet_window).run(&desktop);
                         }
                         let _ = unsafe {
                             RegisterRawInputDevices(&devices(HWND::default(), RIDEV_REMOVE), size)
@@ -139,6 +144,7 @@ impl PetInput {
 struct InputState {
     app: AppHandle,
     window: HWND,
+    pet_window: Option<HWND>,
     mouse_delta: (f64, f64),
     last_mouse: Option<Instant>,
     mouse_timer: bool,
@@ -146,10 +152,11 @@ struct InputState {
 }
 
 impl InputState {
-    fn new(app: AppHandle, window: HWND) -> Self {
+    fn new(app: AppHandle, window: HWND, pet_window: Option<HWND>) -> Self {
         Self {
             app,
             window,
+            pet_window,
             mouse_delta: (0.0, 0.0),
             last_mouse: None,
             mouse_timer: false,
@@ -361,7 +368,30 @@ impl InputState {
         self.cancel_mouse_timer();
         let (dx, dy) = std::mem::take(&mut self.mouse_delta);
         self.last_mouse = Some(Instant::now());
-        self.send(PetAction::Mouse { dx, dy });
+        let cursor = self.cursor_offset();
+        self.send(PetAction::Mouse { dx, dy, cursor });
+    }
+
+    /// 相对桌宠窗口中心的归一化光标位置，供前端驱动视线；查询失败时返回 None。
+    fn cursor_offset(&self) -> Option<super::Cursor> {
+        let window = self.pet_window?;
+        let mut point = POINT::default();
+        let mut rect = RECT::default();
+        unsafe {
+            GetCursorPos(&mut point).ok()?;
+            GetWindowRect(window, &mut rect).ok()?;
+        }
+        let width = f64::from(rect.right - rect.left);
+        let height = f64::from(rect.bottom - rect.top);
+        if width <= 0.0 || height <= 0.0 {
+            return None;
+        }
+        let center_x = (f64::from(rect.left) + f64::from(rect.right)) / 2.0;
+        let center_y = (f64::from(rect.top) + f64::from(rect.bottom)) / 2.0;
+        Some(super::Cursor {
+            x: ((f64::from(point.x) - center_x) / (width / 2.0)).clamp(-2.0, 2.0),
+            y: ((f64::from(point.y) - center_y) / (height / 2.0)).clamp(-2.0, 2.0),
+        })
     }
 
     fn reset_mouse(&mut self) {

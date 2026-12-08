@@ -5,6 +5,17 @@ interface PetWindow {
   listen<T>(event: string, callback: (event: { payload: T }) => void): Promise<() => void>;
 }
 
+export interface ThemeColors {
+  yiFur: string;
+  yiBlush: string;
+  bubuFur: string;
+  bubuBlush: string;
+  yiKeycap: string;
+  bubuKeycap: string;
+  yiBeam: string;
+  bubuBeam: string;
+}
+
 export interface PetPreferences {
   character: Character;
   scale: number;
@@ -16,13 +27,51 @@ export interface PetPreferences {
   nickname: string;
   /** 气泡台词开关。 */
   bubbleEnabled: boolean;
+  /** 生日 MM-DD，空字符串表示未设置。 */
+  birthday: string;
+  /** 自定义配色。 */
+  theme: ThemeColors;
+  /** 连击特效开关。 */
+  comboEnabled: boolean;
+  /** 整点提醒开关。 */
+  hourlyChime: boolean;
 }
+
+export type WishKind = 'headRubs' | 'feed' | 'fishing' | 'keys';
 
 /** 陪伴记忆档案：日序为本地日历日（自 epoch 起的天数）。 */
 export interface PetProfile {
   firstSeenDay: number | null;
   lastSeenDay: number | null;
   daysUsed: number;
+  intimacy: number;
+  lastFedDay: number | null;
+  feedStreak: number;
+  feedsToday: number;
+  totalFeeds: number;
+  careDay: number | null;
+  rubPointsToday: number;
+  checkinStreak: number;
+  bestStreak: number;
+  wishDay: number | null;
+  wishKind: WishKind | null;
+  wishDone: boolean;
+}
+
+export interface PetCounters {
+  keys: number;
+  headRubs: number;
+  cheekPinches: number;
+  boops: number;
+  feeds: number;
+  fishingSessions: number;
+  fishingMs: number;
+}
+
+export interface PetStats {
+  day: number | null;
+  today: PetCounters;
+  total: PetCounters;
 }
 
 export type PreferenceChange =
@@ -36,6 +85,7 @@ export interface PetSettings {
   inputEnabled: boolean;
   autostart: boolean;
   profile?: PetProfile;
+  stats?: PetStats;
   gameMode?: boolean;
   macosInput?: MacosInputStatus;
   overFullscreen?: boolean;

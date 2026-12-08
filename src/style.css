@@ -338,3 +338,70 @@ h1 {
     transition: opacity 120ms linear;
   }
 }
+
+/* 连击层：只做展示，不拦截鼠标；放右上角，避开键盘与桌宠主体。 */
+.combo-layer {
+  position: absolute;
+  top: 18%;
+  right: 4%;
+  z-index: 3;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: rgb(255 253 246 / 88%);
+  color: #58342c;
+  font-size: clamp(12px, 3.4cqw, 16px);
+  font-weight: 800;
+  letter-spacing: .02em;
+  pointer-events: none;
+  opacity: .95;
+  text-shadow: 0 1px 0 rgb(255 255 255 / 70%);
+}
+
+.combo-layer[hidden] {
+  display: none;
+}
+
+.combo-layer[data-tier='1'] { color: #c2571f; }
+.combo-layer[data-tier='2'] { color: #c22552; }
+.combo-layer[data-tier='3'] { color: #7a2bb8; }
+
+.combo-layer.pulse {
+  animation: combo-pop 260ms cubic-bezier(.2, .8, .3, 1.2);
+}
+
+@keyframes combo-pop {
+  0% { transform: scale(.72); opacity: .6; }
+  60% { transform: scale(1.12); opacity: 1; }
+  100% { transform: scale(1); opacity: .95; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .combo-layer.pulse { animation: none; }
+}
+
+/* 揉头/捏脸爱心粒子：仅展示，不拦截鼠标。 */
+.heart-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.heart-particle {
+  position: absolute;
+  color: #e86a8a;
+  font-size: clamp(11px, 3cqw, 15px);
+  animation: heart-float 1.2s ease-out forwards;
+  will-change: transform, opacity;
+}
+
+@keyframes heart-float {
+  0% { opacity: 0; transform: translate(0, 0) scale(.6); }
+  15% { opacity: .95; }
+  100% { opacity: 0; transform: translate(var(--drift, 0), -46px) scale(1.1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .heart-particle { display: none; }
+}

@@ -41,6 +41,37 @@ const palettes = {
   },
 };
 
+function parseHex(hex: string): [number, number, number] {
+  const value = Number.parseInt(hex.slice(1), 16);
+  return [(value >> 16) & 255, (value >> 8) & 255, value & 255];
+}
+
+function toHex(channels: [number, number, number]): string {
+  return `#${channels.map((channel) => Math.round(channel).toString(16).padStart(2, '0')).join('')}`;
+}
+
+/** 把颜色按权重混向目标色，用于从键帽主色派生按压态与侧壁。 */
+export function mixHex(from: string, to: string, weight: number): string {
+  const a = parseHex(from);
+  const b = parseHex(to);
+  return toHex([
+    a[0] + (b[0] - a[0]) * weight,
+    a[1] + (b[1] - a[1]) * weight,
+    a[2] + (b[2] - a[2]) * weight,
+  ]);
+}
+
+export function applyKeycapTheme(yiKeycap: string, bubuKeycap: string): void {
+  for (const [palette, keycap] of [
+    [palettes.一二, yiKeycap],
+    [palettes.布布, bubuKeycap],
+  ] as const) {
+    palette.base.released = keycap;
+    palette.base.pressed = mixHex(keycap, palette.ink, 0.16);
+    palette.side = mixHex(keycap, palette.ink, 0.22);
+  }
+}
+
 const punctuationCodes: Record<string, string> = {
   '-': 'Minus', '=': 'Equal', '[': 'BracketLeft', ']': 'BracketRight',
   ';': 'Semicolon', "'": 'Quote', ',': 'Comma', '.': 'Period', '/': 'Slash',
