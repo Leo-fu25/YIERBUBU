@@ -48,41 +48,40 @@ function drawAccessory(ctx: CanvasRenderingContext2D): void {
     ctx.fill();
     ctx.stroke();
   } else if (accessory === 'scarf') {
-    // 绕颈的弧形围巾
+    // 颈前红色小领结（id 沿用 scarf，兼容旧配置）
     ctx.beginPath();
-    ctx.moveTo(78, 138);
-    ctx.bezierCurveTo(94, 149, 146, 149, 162, 138);
-    ctx.lineTo(168, 152);
-    ctx.bezierCurveTo(150, 165, 90, 165, 72, 152);
+    ctx.moveTo(118, 150);
+    ctx.bezierCurveTo(110, 139, 94, 139, 96, 150);
+    ctx.bezierCurveTo(94, 161, 110, 161, 118, 150);
     ctx.closePath();
-    ctx.fillStyle = '#d9534f';
+    ctx.fillStyle = '#e05a54';
     ctx.fill();
     ctx.stroke();
-    // 褶皱
+    ctx.beginPath();
+    ctx.moveTo(122, 150);
+    ctx.bezierCurveTo(130, 139, 146, 139, 144, 150);
+    ctx.bezierCurveTo(146, 161, 130, 161, 122, 150);
+    ctx.closePath();
+    ctx.fillStyle = '#e05a54';
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.roundRect(113, 142, 14, 16, 6);
+    ctx.fillStyle = '#c9433f';
+    ctx.fill();
+    ctx.stroke();
     ctx.save();
-    ctx.strokeStyle = 'rgba(120, 30, 30, .45)';
+    ctx.strokeStyle = 'rgba(255, 255, 255, .45)';
     ctx.lineWidth = 1.8;
     ctx.beginPath();
-    ctx.moveTo(92, 147);
-    ctx.quadraticCurveTo(120, 154, 148, 147);
+    ctx.moveTo(105, 145);
+    ctx.quadraticCurveTo(101, 150, 105, 155);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(135, 145);
+    ctx.quadraticCurveTo(139, 150, 135, 155);
     ctx.stroke();
     ctx.restore();
-    // 左侧结
-    ctx.beginPath();
-    ctx.roundRect(74, 140, 18, 22, 8);
-    ctx.fillStyle = '#c9433f';
-    ctx.fill();
-    ctx.stroke();
-    // 短尾向左飘
-    ctx.beginPath();
-    ctx.moveTo(76, 154);
-    ctx.quadraticCurveTo(60, 150, 52, 142);
-    ctx.quadraticCurveTo(50, 156, 58, 164);
-    ctx.quadraticCurveTo(68, 164, 80, 160);
-    ctx.closePath();
-    ctx.fillStyle = '#c9433f';
-    ctx.fill();
-    ctx.stroke();
   } else if (accessory === 'badge') {
     const star = new Path2D();
     for (let i = 0; i < 10; i += 1) {

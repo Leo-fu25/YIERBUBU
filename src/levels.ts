@@ -34,7 +34,7 @@ export interface AccessoryInfo {
 export const accessories: readonly AccessoryInfo[] = [
   { id: 'none', name: '不佩戴', level: 1 },
   { id: 'hat', name: '小黄帽', level: 2 },
-  { id: 'scarf', name: '红围巾', level: 3 },
+  { id: 'scarf', name: '红领结', level: 3 },
   { id: 'badge', name: '星星徽章', level: 4 },
   { id: 'halo', name: '金色光环', level: 5 },
 ];
