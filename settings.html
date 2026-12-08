@@ -77,6 +77,15 @@
                 <input type="text" id="birthday" name="birthday" maxlength="5" placeholder="MM-DD" autocomplete="off" spellcheck="false">
               </label>
               <label class="switch-row">气泡台词<input type="checkbox" name="bubbleEnabled"></label>
+              <fieldset class="choice-row">
+                <legend>语气</legend>
+                <div class="choices">
+                  <label><input type="radio" name="tone" value="default"><span>默认</span></label>
+                  <label><input type="radio" name="tone" value="roast"><span>吐槽</span></label>
+                  <label><input type="radio" name="tone" value="gentle"><span>温柔</span></label>
+                  <label><input type="radio" name="tone" value="tsundere"><span>傲娇</span></label>
+                </div>
+              </fieldset>
             </div>
             <div id="companion-summary" class="companion-summary"></div>
             <div class="card">

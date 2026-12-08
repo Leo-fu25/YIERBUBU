@@ -275,6 +275,7 @@ async function startBearScene(
       speech.nickname = settings.preferences.nickname;
       speech.enabled = settings.preferences.bubbleEnabled;
       speech.setBirthday(settings.preferences.birthday);
+      speech.setTone(settings.preferences.tone);
       applyTheme(settings.preferences.theme);
       applyAccessory(settings.preferences.accessory);
       comboEnabled = settings.preferences.comboEnabled;
@@ -1524,6 +1525,7 @@ async function startBearScene(
       speech.nickname = payload.nickname;
       speech.enabled = payload.bubbleEnabled;
       speech.setBirthday(payload.birthday);
+      speech.setTone(payload.tone);
       applyTheme(payload.theme);
       applyAccessory(payload.accessory);
       comboEnabled = payload.comboEnabled;

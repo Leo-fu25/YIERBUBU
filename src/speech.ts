@@ -59,6 +59,75 @@ const phraseBook: Record<SpeechTrigger, readonly string[]> = {
   catch: ['抓到一条！', '好大一条', '再来再来', '嘿嘿，跑不掉'],
 };
 
+export type SpeechTone = 'default' | 'roast' | 'gentle' | 'tsundere';
+
+export const toneOptions: readonly { id: SpeechTone; name: string }[] = [
+  { id: 'default', name: '默认' },
+  { id: 'roast', name: '吐槽' },
+  { id: 'gentle', name: '温柔' },
+  { id: 'tsundere', name: '傲娇' },
+];
+
+const tonePhrases: Record<Exclude<SpeechTone, 'default'>, Partial<Record<SpeechTrigger, readonly string[]>>> = {
+  roast: {
+    greeting: ['哟，{name} 终于来了', '又来自习了？', '今天也准备摸鱼吗'],
+    typing: ['手速可以啊，键盘要冒烟了', '敲这么快，赶着下班？', '别把键帽敲飞了'],
+    fishing: ['又摸鱼？老板在你后面（骗你的）', '鱼都替你脸红', '摸鱼一时爽，一直摸鱼一直爽'],
+    phone: ['手机好玩吗？', '被抓包了吧', '又偷偷刷视频？'],
+    sleep: ['昨晚追剧到几点？', '站着都能睡着', '别装了，我看见你闭眼了'],
+    wake: ['装睡被发现了', '惊不惊喜？', '我才没睡，我在思考人生'],
+    headRub: ['就这？再用力点', '敷衍我', '算了，勉强让你摸'],
+    cheekPinch: ['别捏了，脸要变形了', '松手，不然咬你', '你幼不幼稚'],
+    switch: ['换班啦，别想我', '终于轮到我了', '摸鱼换人'],
+    quit: ['跑得比谁都快', '明天记得回来搬砖', '下班不积极，思想有问题'],
+    boop: ['别戳了，烦不烦', '再戳收费', '戳坏了你赔'],
+    ear: ['耳朵不能乱碰', '痒死了', '再碰咬你'],
+    feed: ['这杯奶茶算你有良心', '勉强收下', '下次记得加珍珠'],
+    wish: ['愿望完成了，夸我', '就这？小意思', '记得给我加鸡腿'],
+    chime: ['整点了，起来动动', '喝口水吧，别猝死', '眼睛不要了？'],
+    levelUp: ['哟，好感度涨了', '算你有点良心', '别得意，还差得远'],
+    catch: ['抓到一条，就这？', '手速不错', '再来，别停'],
+  },
+  gentle: {
+    greeting: ['早上好，{name}，今天也一起加油', '你来啦，我一直都在', '今天也要好好照顾自己'],
+    typing: ['辛苦啦，记得休息', '慢慢来，别累着', '我会一直陪着你'],
+    fishing: ['摸一会儿鱼也没关系', '休息一下再继续吧', '累了就靠一会儿'],
+    phone: ['看久了记得让眼睛休息', '别太晚睡哦', '玩一会儿就休息吧'],
+    sleep: ['困了就睡吧，我守着你', '晚安，做个好梦', '要不要靠在我肩上'],
+    wake: ['醒啦？继续加油', '我一直都在', '慢慢来，不急'],
+    headRub: ['谢谢，很舒服', '再摸一会儿也可以', '被你摸摸头，好安心'],
+    cheekPinch: ['轻一点哦', '脸会红的', '好啦好啦，让你捏'],
+    switch: ['我先休息啦，等下见', '换我来陪你', '路上小心'],
+    quit: ['今天辛苦啦，明天见', '好好休息', '我会想你的'],
+    boop: ['哎呀，被戳到了', '轻一点嘛', '嘿嘿，被你发现了'],
+    ear: ['耳朵有点痒', '温柔一点哦', '我在听呢'],
+    feed: ['谢谢你，很好喝', '这是我收到最暖的奶茶', '你总是记得我'],
+    wish: ['愿望完成啦，谢谢你', '有你在真好', '今天也谢谢你'],
+    chime: ['整点啦，喝口水吧', '起来伸个懒腰吧', '记得让眼睛休息'],
+    levelUp: ['我们又亲近了一点', '谢谢你一直陪着我', '我好像更喜欢你了'],
+    catch: ['抓到啦，好开心', '谢谢你陪我玩', '再陪我一会儿吧'],
+  },
+  tsundere: {
+    greeting: ['哼，才不是在等你', '来啦？随便坐', '今天也勉强陪你一下'],
+    typing: ['手速还行吧', '别以为我在夸你', '敲这么快，想让我夸你？'],
+    fishing: ['才没有注意你在摸鱼', '……鱼都快睡着了', '摸吧摸吧，反正我不管'],
+    phone: ['手机比我好看吗', '随便你', '哼，看你的吧'],
+    sleep: ['才没有偷睡', '别看了', '……就眯一小会儿'],
+    wake: ['才没有偷睡', '别自作多情', '我只是在闭目养神'],
+    headRub: ['谁、谁让你摸了', '再摸一下也不是不行', '……笨蛋'],
+    cheekPinch: ['别捏了！', '你、你故意的吧', '松手啦'],
+    switch: ['换就换', '我才不会想你', '快点回来'],
+    quit: ['快点回来', '我才不会想你', '……明天见'],
+    boop: ['别戳了！', '再戳就生气了', '你烦不烦'],
+    ear: ['耳朵不能碰！', '痒、痒死了', '再碰咬你'],
+    feed: ['勉强喝一口', '下次记得加珍珠', '谁要你喂了'],
+    wish: ['愿望完成了，别得意', '哼，算你厉害', '……谢谢'],
+    chime: ['整点了，起来', '喝口水，别猝死', '眼睛不要了？'],
+    levelUp: ['谁、谁要和你更亲近', '才不是因为你', '……还行吧'],
+    catch: ['抓到就抓到', '别得意', '再来，谁怕谁'],
+  },
+};
+
 /** 心情不同时替换部分台词的语气。 */
 const moodPhrases: Partial<Record<SpeechTrigger, Partial<Record<SpeechMood, readonly string[]>>>> = {
   typing: { low: ['慢慢来，不着急'], high: ['今天状态不错！'] },
@@ -111,6 +180,7 @@ export class Speech {
   private greeted = false;
   nickname = '';
   enabled = true;
+  tone: SpeechTone = 'default';
   mood: SpeechMood = 'normal';
   level = 1;
   birthday = '';
@@ -130,6 +200,10 @@ export class Speech {
 
   setBirthday(birthday: string): void {
     this.birthday = birthday;
+  }
+
+  setTone(value: string): void {
+    this.tone = value === 'roast' || value === 'gentle' || value === 'tsundere' ? value : 'default';
   }
 
   /** 出场结束后的首次问候；重复调用只生效一次，窗口隐藏时不说话。 */
@@ -164,6 +238,10 @@ export class Speech {
   }
 
   private textFor(trigger: SpeechTrigger): string | null {
+    if (trigger !== 'greeting' && this.tone !== 'default') {
+      const toned = tonePhrases[this.tone][trigger];
+      if (toned && toned.length > 0) return pick(toned);
+    }
     if (trigger === 'greeting') return this.greetingText();
     if (trigger === 'headRub' && Math.random() < 0.05) return pick(rareRub);
     const mood = moodPhrases[trigger]?.[this.mood];
@@ -178,6 +256,10 @@ export class Speech {
     if (this.birthday && this.birthday === monthDay(now)) return pick(birthdayPhrases);
     const holiday = holidays[monthDay(now)];
     if (holiday) return pick(holiday);
+    if (this.tone !== 'default') {
+      const toned = tonePhrases[this.tone].greeting;
+      if (toned && toned.length > 0) return pick(toned);
+    }
     if (this.profile?.firstSeenDay != null && this.profile.firstSeenDay === today) {
       return pick(['初次见面，我是你的桌宠', '你好呀，{name}，很高兴认识你']);
     }

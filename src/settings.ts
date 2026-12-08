@@ -424,6 +424,8 @@ function preferenceFor(input: EventTarget | null): PreferenceChange | undefined 
       return { kind: 'fishSound', value: input.checked };
     case 'fishAuto':
       return { kind: 'fishAuto', value: input.checked };
+    case 'tone':
+      return { kind: 'tone', value: input.value };
     case 'autostart':
     case 'overFullscreen':
       return { kind: input.name, value: input.checked };

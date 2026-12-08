@@ -41,6 +41,8 @@ export interface PetPreferences {
   fishSound: boolean;
   /** 自动敲击开关。 */
   fishAuto: boolean;
+  /** 语气包：default / roast / gentle / tsundere。 */
+  tone: string;
 }
 
 export type WishKind = 'headRubs' | 'feed' | 'fishing' | 'keys';
