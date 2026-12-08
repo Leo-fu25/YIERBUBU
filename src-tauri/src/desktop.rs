@@ -34,7 +34,7 @@ pub enum Character {
     布布,
 }
 
-#[derive(Clone, Copy, Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(default, rename_all = "camelCase")]
 struct Preferences {
     character: Character,
@@ -43,6 +43,8 @@ struct Preferences {
     always_on_top: bool,
     key_projection: bool,
     devices_face_pet: bool,
+    nickname: String,
+    bubble_enabled: bool,
 }
 
 impl Default for Preferences {
@@ -54,11 +56,13 @@ impl Default for Preferences {
             always_on_top: true,
             key_projection: false,
             devices_face_pet: false,
+            nickname: String::new(),
+            bubble_enabled: true,
         }
     }
 }
 
-#[derive(Clone, Copy, Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(tag = "kind", content = "value", rename_all = "camelCase")]
 pub enum PreferenceChange {
     Character(Character),
@@ -67,6 +71,8 @@ pub enum PreferenceChange {
     AlwaysOnTop(bool),
     KeyProjection(bool),
     DevicesFacePet(bool),
+    Nickname(String),
+    BubbleEnabled(bool),
     Autostart(bool),
     #[cfg(target_os = "macos")]
     OverFullscreen(bool),
@@ -78,11 +84,21 @@ struct Position {
     y: i32,
 }
 
+/// 陪伴记忆档案。日序为本地日历日（自 epoch 起的天数），由前端计算，Rust 只做整数比较。
+#[derive(Clone, Copy, Default, Deserialize, PartialEq, Serialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Profile {
+    first_seen_day: Option<u32>,
+    last_seen_day: Option<u32>,
+    days_used: u32,
+}
+
 #[derive(Default, Deserialize, Serialize)]
 #[serde(default)]
 struct SavedSettings {
     preferences: Preferences,
     position: Option<Position>,
+    profile: Profile,
     #[cfg(target_os = "macos")]
     macos_input_paused: bool,
     #[cfg(target_os = "macos")]
@@ -178,6 +194,7 @@ pub struct PetSettings {
     preferences: Preferences,
     input_enabled: bool,
     autostart: bool,
+    profile: Profile,
     #[cfg(windows)]
     game_mode: bool,
     #[cfg(target_os = "macos")]
@@ -195,10 +212,15 @@ pub fn get_pet_settings(app: AppHandle, desktop: State<'_, Desktop>) -> PetSetti
     };
     #[cfg(target_os = "macos")]
     let over_fullscreen = desktop.file.lock().unwrap().saved.macos_over_fullscreen;
+    let (preferences, profile) = {
+        let file = desktop.file.lock().unwrap();
+        (file.saved.preferences.clone(), file.saved.profile)
+    };
     PetSettings {
-        preferences: desktop.file.lock().unwrap().saved.preferences,
+        preferences,
         input_enabled: desktop.input_enabled(),
         autostart: app.autolaunch().is_enabled().unwrap_or(false),
+        profile,
         #[cfg(windows)]
         game_mode: crate::game_mode::is_elevated(),
         #[cfg(target_os = "macos")]
@@ -206,6 +228,33 @@ pub fn get_pet_settings(app: AppHandle, desktop: State<'_, Desktop>) -> PetSetti
         #[cfg(target_os = "macos")]
         over_fullscreen,
     }
+}
+
+#[tauri::command]
+pub fn touch_profile(desktop: State<'_, Desktop>, today_day: u32) -> Result<Profile, String> {
+    let mut file = desktop.file.lock().unwrap();
+    let current = file.saved.profile;
+    let mut next = current;
+    if next.first_seen_day.is_none() {
+        next.first_seen_day = Some(today_day);
+        next.last_seen_day = Some(today_day);
+        next.days_used = 1;
+    } else if next
+        .last_seen_day
+        .map_or(true, |last| today_day > last)
+    {
+        // 系统时间回拨（today_day ≤ last）不计新天数，避免档案被改坏。
+        next.days_used = next.days_used.max(1).saturating_add(1);
+        next.last_seen_day = Some(today_day);
+    }
+    if next != current {
+        file.saved.profile = next;
+        if let Some(task) = file.pending_save.take() {
+            task.abort();
+        }
+        file.save().map_err(|error| error.to_string())?;
+    }
+    Ok(next)
 }
 
 #[cfg(target_os = "macos")]
@@ -247,24 +296,37 @@ pub fn set_pet_preference(
     change: PreferenceChange,
 ) -> Result<(), String> {
     let window = app.get_webview_window("main").ok_or("找不到桌宠窗口")?;
-    match change {
+    let notify = matches!(
+        &change,
+        PreferenceChange::Character(_)
+            | PreferenceChange::Opacity(_)
+            | PreferenceChange::KeyProjection(_)
+            | PreferenceChange::DevicesFacePet(_)
+            | PreferenceChange::Nickname(_)
+            | PreferenceChange::BubbleEnabled(_)
+    );
+    let deferred_save = matches!(
+        &change,
+        PreferenceChange::Scale(_) | PreferenceChange::Opacity(_)
+    );
+    match &change {
         PreferenceChange::Scale(scale) => {
-            if !SCALE_RANGE.contains(&scale) {
+            if !SCALE_RANGE.contains(scale) {
                 return Err("不支持这个尺寸".into());
             }
-            if scale == desktop.file.lock().unwrap().saved.preferences.scale {
+            if *scale == desktop.file.lock().unwrap().saved.preferences.scale {
                 return Ok(());
             }
-            resize_window(&window, desktop.size(scale)).map_err(|error| error.to_string())?;
+            resize_window(&window, desktop.size(*scale)).map_err(|error| error.to_string())?;
         }
         PreferenceChange::AlwaysOnTop(value) => {
             window
-                .set_always_on_top(value)
+                .set_always_on_top(*value)
                 .map_err(|error| error.to_string())?;
         }
         PreferenceChange::Autostart(enabled) => {
             let manager = app.autolaunch();
-            let result = if enabled {
+            let result = if *enabled {
                 manager.enable()
             } else {
                 manager.disable()
@@ -273,7 +335,7 @@ pub fn set_pet_preference(
         }
         #[cfg(target_os = "macos")]
         PreferenceChange::OverFullscreen(enabled) => {
-            set_over_fullscreen(&app, enabled).map_err(|error| error.to_string())?;
+            set_over_fullscreen(&app, *enabled).map_err(|error| error.to_string())?;
             if let Some(settings) = app.get_webview_window("settings") {
                 let _ = settings.set_focus();
             }
@@ -296,12 +358,18 @@ pub fn set_pet_preference(
         PreferenceChange::AlwaysOnTop(value) => file.saved.preferences.always_on_top = value,
         PreferenceChange::KeyProjection(value) => file.saved.preferences.key_projection = value,
         PreferenceChange::DevicesFacePet(value) => file.saved.preferences.devices_face_pet = value,
+        PreferenceChange::Nickname(value) => {
+            // 控制字符会被前端模板/气泡打乱，直接过滤；长度与设置窗口 maxlength 保持一致。
+            let clean: String = value.chars().filter(|c| !c.is_control()).take(16).collect();
+            file.saved.preferences.nickname = clean.trim().to_string();
+        }
+        PreferenceChange::BubbleEnabled(value) => file.saved.preferences.bubble_enabled = value,
         PreferenceChange::Autostart(_) => unreachable!(),
         #[cfg(target_os = "macos")]
         PreferenceChange::OverFullscreen(value) => file.saved.macos_over_fullscreen = value,
     }
-    let preferences = file.saved.preferences;
-    let saved = if matches!(change, PreferenceChange::Scale(_) | PreferenceChange::Opacity(_)) {
+    let preferences = file.saved.preferences.clone();
+    let saved = if deferred_save {
         schedule_settings_save(&app, &mut file);
         Ok(())
     } else {
@@ -311,13 +379,7 @@ pub fn set_pet_preference(
         file.save()
     };
     drop(file);
-    if matches!(
-        change,
-        PreferenceChange::Character(_)
-            | PreferenceChange::Opacity(_)
-            | PreferenceChange::KeyProjection(_)
-            | PreferenceChange::DevicesFacePet(_)
-    ) {
+    if notify {
         window
             .emit("pet-preferences", preferences)
             .map_err(|error| error.to_string())?;
@@ -417,7 +479,7 @@ pub fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
         .expect("desktop pet window is configured")
         .clone();
     let file = SettingsFile::load(app.path().app_config_dir()?.join("desktop.json"));
-    let initial = file.saved.preferences;
+    let initial = file.saved.preferences.clone();
     let position = file.saved.position;
     #[cfg(target_os = "macos")]
     let macos_input_paused = file.saved.macos_input_paused;

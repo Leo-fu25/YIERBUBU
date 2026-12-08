@@ -289,3 +289,52 @@ h1 {
   0%, 72% { opacity: .68; }
   100% { opacity: 0; }
 }
+
+/* 陪伴气泡：只做展示，不拦截鼠标。 */
+.pet-bubble {
+  position: absolute;
+  top: 5%;
+  left: 50%;
+  z-index: 2;
+  max-width: min(90%, 420px);
+  padding: 5px 12px;
+  border: 1.5px solid #583a2e;
+  border-radius: 12px;
+  background: rgb(255 253 246 / 97%);
+  color: #58342c;
+  font-size: clamp(11px, 3.2cqw, 14px);
+  font-weight: 650;
+  line-height: 1.4;
+  text-align: center;
+  text-wrap: balance;
+  overflow-wrap: break-word;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, -4px) scale(.96);
+  transition: opacity 220ms ease, transform 220ms ease;
+}
+
+.pet-bubble.visible {
+  opacity: 1;
+  transform: translate(-50%, 0) scale(1);
+}
+
+.pet-bubble::after {
+  content: '';
+  position: absolute;
+  bottom: -6px;
+  left: 50%;
+  width: 9px;
+  height: 9px;
+  border-right: 1.5px solid #583a2e;
+  border-bottom: 1.5px solid #583a2e;
+  background: rgb(255 253 246 / 97%);
+  transform: translateX(-50%) rotate(45deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pet-bubble {
+    transform: translate(-50%, 0);
+    transition: opacity 120ms linear;
+  }
+}
