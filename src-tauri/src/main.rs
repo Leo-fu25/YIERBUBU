@@ -34,6 +34,9 @@ fn main() {
             desktop::get_pet_settings,
             desktop::set_pet_preference,
             desktop::touch_profile,
+            desktop::feed_pet,
+            desktop::record_care,
+            desktop::record_stats,
             desktop::open_pet_settings,
             desktop::open_pet_menu,
             #[cfg(windows)]

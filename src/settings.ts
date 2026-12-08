@@ -1,6 +1,10 @@
 import './settings.css';
-import { tauri, type MacosInputStatus, type PetPreferences, type PetProfile, type PetSettings, type PreferenceChange } from './desktopApi';
+import {
+  tauri, type MacosInputStatus, type PetPreferences, type PetProfile, type PetSettings, type PetStats,
+  type PreferenceChange, type ThemeColors,
+} from './desktopApi';
 import { localDayNumber } from './speech';
+import { defaultTheme } from './themeDefaults';
 
 const form = document.querySelector<HTMLFormElement>('#settings')!;
 const fields = document.querySelector<HTMLFieldSetElement>('#settings-fields')!;
@@ -12,7 +16,20 @@ const ranges = (['scale', 'opacity'] as const).map((kind) => ({
 }));
 const deviceDirection = document.querySelector<HTMLSelectElement>('#device-direction')!;
 const nickname = document.querySelector<HTMLInputElement>('#nickname')!;
+const birthday = document.querySelector<HTMLInputElement>('#birthday')!;
 const companionDays = document.querySelector<HTMLParagraphElement>('#companion-days')!;
+const companionStats = document.querySelector<HTMLParagraphElement>('#companion-stats')!;
+const themeInputs: Record<keyof ThemeColors, HTMLInputElement> = {
+  yiFur: document.querySelector<HTMLInputElement>('#theme-yi-fur')!,
+  yiBlush: document.querySelector<HTMLInputElement>('#theme-yi-blush')!,
+  bubuFur: document.querySelector<HTMLInputElement>('#theme-bubu-fur')!,
+  bubuBlush: document.querySelector<HTMLInputElement>('#theme-bubu-blush')!,
+  yiKeycap: document.querySelector<HTMLInputElement>('#theme-yi-keycap')!,
+  bubuKeycap: document.querySelector<HTMLInputElement>('#theme-bubu-keycap')!,
+  yiBeam: document.querySelector<HTMLInputElement>('#theme-yi-beam')!,
+  bubuBeam: document.querySelector<HTMLInputElement>('#theme-bubu-beam')!,
+};
+const themeReset = document.querySelector<HTMLButtonElement>('#theme-reset')!;
 const gameMode = document.querySelector<HTMLElement>('#game-mode')!;
 const gameModeAction = document.querySelector<HTMLButtonElement>('#game-mode-action')!;
 const gameModeActive = document.querySelector<HTMLSpanElement>('#game-mode-active')!;
@@ -43,14 +60,22 @@ function displayPercentage(input: HTMLInputElement, output: HTMLOutputElement): 
   input.setAttribute('aria-valuetext', label);
 }
 
-function displayPreferences(preferences: PetPreferences, autostart: boolean, overFullscreen?: boolean, profile?: PetProfile): void {
+function displayPreferences(
+  preferences: PetPreferences, autostart: boolean, overFullscreen?: boolean,
+  profile?: PetProfile, stats?: PetStats,
+): void {
   for (const { kind, input, output } of ranges) {
     input.value = String(preferences[kind]);
     displayPercentage(input, output);
   }
   deviceDirection.value = String(preferences.devicesFacePet);
   nickname.value = preferences.nickname ?? '';
+  birthday.value = preferences.birthday ?? '';
+  for (const [key, input] of Object.entries(themeInputs) as [keyof ThemeColors, HTMLInputElement][]) {
+    input.value = preferences.theme?.[key] ?? defaultTheme[key];
+  }
   showCompanionDays(profile);
+  showCompanionStatus(profile, stats);
   macosOverFullscreen.hidden = overFullscreen === undefined;
   for (const input of form.querySelectorAll<HTMLInputElement>('input[type="radio"], input[type="checkbox"]')) {
     if (input.name === 'autostart' || input.name === 'overFullscreen') {
@@ -72,6 +97,44 @@ function showCompanionDays(profile?: PetProfile): void {
   companionDays.hidden = false;
 }
 
+function formatDuration(ms: number): string {
+  if (ms < 60_000) return `${Math.round(ms / 1000)} 秒`;
+  const minutes = Math.round(ms / 60_000);
+  if (minutes < 60) return `${minutes} 分钟`;
+  return `${(minutes / 60).toFixed(1)} 小时`;
+}
+
+function titleFor(profile?: PetProfile, stats?: PetStats): string {
+  const total = stats?.total;
+  if (profile && profile.intimacy >= 90) return '形影不离';
+  if (total && total.fishingMs >= 3_600_000) return '摸鱼王';
+  if (total && total.keys >= 10_000) return '卷王';
+  if (total && total.headRubs >= 500) return '头号粉丝';
+  if (total && total.feeds >= 30) return '投喂达人';
+  return '初次见面';
+}
+
+function showCompanionStatus(profile?: PetProfile, stats?: PetStats): void {
+  const lines: string[] = [];
+  if (profile) {
+    lines.push(`亲密度 ${profile.intimacy}/100 · 连续投喂 ${profile.feedStreak} 天 · 累计投喂 ${profile.totalFeeds} 次`);
+  }
+  if (stats) {
+    const today = stats.today;
+    lines.push(`今日：敲键 ${today.keys} · 摸头 ${today.headRubs} · 摸鱼 ${formatDuration(today.fishingMs)}`);
+  }
+  if (profile || stats) lines.push(`称号：${titleFor(profile, stats)}`);
+  companionStats.textContent = lines.join('\n');
+}
+
+function themeValue(): ThemeColors {
+  const value = {} as ThemeColors;
+  for (const [key, input] of Object.entries(themeInputs) as [keyof ThemeColors, HTMLInputElement][]) {
+    value[key] = input.value;
+  }
+  return value;
+}
+
 function showError(message: string, error?: unknown): void {
   if (error) console.error(message, error);
   status.textContent = message;
@@ -84,9 +147,9 @@ async function loadSettings(): Promise<void> {
     return;
   }
   try {
-    const { preferences, autostart, gameMode: gameModeEnabled, macosInput, overFullscreen, profile } =
+    const { preferences, autostart, gameMode: gameModeEnabled, macosInput, overFullscreen, profile, stats } =
       await tauri.core.invoke<PetSettings>('get_pet_settings');
-    displayPreferences(preferences, autostart, overFullscreen, profile);
+    displayPreferences(preferences, autostart, overFullscreen, profile, stats);
     displayMacosInput(macosInput);
     gameMode.hidden = gameModeEnabled === undefined;
     gameModeAction.hidden = gameModeEnabled === true;
@@ -168,6 +231,7 @@ macosInputAction.addEventListener('click', () => {
 function preferenceFor(input: EventTarget | null): PreferenceChange | undefined {
   if (input === deviceDirection) return { kind: 'devicesFacePet', value: deviceDirection.value === 'true' };
   if (input === nickname) return { kind: 'nickname', value: nickname.value };
+  if (input === birthday) return { kind: 'birthday', value: birthday.value };
   if (!(input instanceof HTMLInputElement)) return;
   switch (input.name) {
     case 'character':
@@ -178,6 +242,8 @@ function preferenceFor(input: EventTarget | null): PreferenceChange | undefined 
       return { kind: 'keyProjection', value: input.checked };
     case 'bubbleEnabled':
       return { kind: 'bubbleEnabled', value: input.checked };
+    case 'comboEnabled':
+      return { kind: 'comboEnabled', value: input.checked };
     case 'autostart':
     case 'overFullscreen':
       return { kind: input.name, value: input.checked };
@@ -212,6 +278,21 @@ for (const { kind, input, output } of ranges) {
     });
   });
 }
+
+for (const input of Object.values(themeInputs)) {
+  input.addEventListener('input', () => {
+    const value = themeValue();
+    saving = saving.then(() => savePreference({ kind: 'theme', value }));
+  });
+}
+
+themeReset.addEventListener('click', () => {
+  for (const [key, input] of Object.entries(themeInputs) as [keyof ThemeColors, HTMLInputElement][]) {
+    input.value = defaultTheme[key];
+  }
+  saving = saving.then(() => savePreference({ kind: 'theme', value: { ...defaultTheme } }));
+  status.hidden = true;
+});
 
 form.addEventListener('submit', (event) => event.preventDefault());
 form.addEventListener('change', (event) => {

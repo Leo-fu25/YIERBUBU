@@ -36,6 +36,20 @@
               <div class="range-limits" aria-hidden="true"><span>10%</span><span>100%</span></div>
             </div>
           </section>
+          <section aria-labelledby="theme-title">
+            <h2 id="theme-title">配色</h2>
+            <div class="theme-grid">
+              <label>一二毛色<input type="color" id="theme-yi-fur"></label>
+              <label>一二腮红<input type="color" id="theme-yi-blush"></label>
+              <label>布布毛色<input type="color" id="theme-bubu-fur"></label>
+              <label>布布腮红<input type="color" id="theme-bubu-blush"></label>
+              <label>一二键帽<input type="color" id="theme-yi-keycap"></label>
+              <label>布布键帽<input type="color" id="theme-bubu-keycap"></label>
+              <label>一二光柱<input type="color" id="theme-yi-beam"></label>
+              <label>布布光柱<input type="color" id="theme-bubu-beam"></label>
+            </div>
+            <button type="button" id="theme-reset">恢复默认配色</button>
+          </section>
           <section aria-labelledby="window-title">
             <h2 id="window-title">窗口</h2>
             <label class="switch-row">始终置顶<input type="checkbox" name="alwaysOnTop"></label>
@@ -50,7 +64,11 @@
               <input type="text" id="nickname" name="nickname" maxlength="16" placeholder="怎么称呼你？" autocomplete="off" spellcheck="false">
             </label>
             <label class="switch-row">气泡台词<input type="checkbox" name="bubbleEnabled"></label>
+            <label class="text-row">生日
+              <input type="text" id="birthday" name="birthday" maxlength="5" placeholder="MM-DD" autocomplete="off" spellcheck="false">
+            </label>
             <p id="companion-days" role="note" hidden></p>
+            <p id="companion-stats" role="note"></p>
           </section>
           <section id="game-mode" aria-labelledby="game-mode-label" hidden>
             <div class="switch-row">
@@ -63,6 +81,7 @@
           <section aria-labelledby="interaction-title">
             <h2 id="interaction-title">交互</h2>
             <label class="switch-row">按键投影<input type="checkbox" name="keyProjection"></label>
+            <label class="switch-row">连击特效<input type="checkbox" name="comboEnabled"></label>
             <label class="switch-row">
               键鼠方向
               <select id="device-direction">

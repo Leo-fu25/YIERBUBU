@@ -8,6 +8,14 @@ mod windows;
 #[cfg(windows)]
 pub use self::windows::PetInput;
 
+#[derive(Clone, Copy, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Cursor {
+    /// 相对桌宠窗口中心的归一化偏移，[-2, 2]。
+    pub x: f64,
+    pub y: f64,
+}
+
 #[derive(Clone, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 enum PetAction {
@@ -24,6 +32,7 @@ enum PetAction {
     Mouse {
         dx: f64,
         dy: f64,
+        cursor: Option<Cursor>,
     },
     Activity,
     Reset,

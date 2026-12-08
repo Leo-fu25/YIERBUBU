@@ -23,6 +23,7 @@ import { drawCheekPinchFrame, type CheekPinchMotion } from './cheekPinch';
 import { showKeyProjection } from './keyProjection';
 import { tauri, type PetPreferences, type PetProfile, type PetSettings } from './desktopApi';
 import { Speech, localDayNumber } from './speech';
+import { applyTheme } from './theme';
 
 const contactProgress = 0.75;
 const minTapProgress = 0.94;
@@ -40,7 +41,7 @@ const fishingEntryOffsetMs = 62;
 
 type PetAction =
   | { kind: 'key' | 'backgroundKey'; code: string; down: boolean }
-  | { kind: 'mouse'; dx: number; dy: number }
+  | { kind: 'mouse'; dx: number; dy: number; cursor?: { x: number; y: number } | null }
   | { kind: 'activity' }
   | { kind: 'reset' };
 
@@ -70,6 +71,7 @@ interface HeadRubGesture {
   pointerId: number;
   start: MousePosition;
   offset: MousePosition;
+  startedAt: number;
 }
 
 interface PendingKeyTap {
@@ -215,10 +217,17 @@ async function startBearScene(
   const header = characters.closest('header')!;
   const stage = canvas.closest<HTMLDivElement>('.scene-stage')!;
   const speech = new Speech(stage);
+  const core = tauri?.core;
+  const comboLayer = document.createElement('div');
+  comboLayer.className = 'combo-layer';
+  comboLayer.hidden = true;
+  stage.append(comboLayer);
   const projectionControl = document.querySelector<HTMLInputElement>('#pet-key-projection')!;
   const projectionLayer = document.querySelector<HTMLDivElement>('#key-projections')!;
   let inputEnabled = true;
   let projectionEnabled = projectionControl.checked;
+  let comboEnabled = true;
+  let mood: 'low' | 'normal' | 'high' = 'normal';
   const depths = new Map<KeyPlacement, number>();
   const mouse = { ...mouseHome };
   const workstation = { pressDepths: depths, mouse, devicesFacePet: false };
@@ -229,8 +238,7 @@ async function startBearScene(
     if (stage.style.opacity !== opacity) stage.style.opacity = opacity;
   }
 
-  if (tauri) {
-    const { core } = tauri;
+  if (core) {
     try {
       const settings = await core.invoke<PetSettings>('get_pet_settings');
       inputEnabled = settings.inputEnabled;
@@ -240,11 +248,20 @@ async function startBearScene(
       setSceneOpacity(settings.preferences.opacity);
       speech.nickname = settings.preferences.nickname;
       speech.enabled = settings.preferences.bubbleEnabled;
+      speech.setBirthday(settings.preferences.birthday);
+      applyTheme(settings.preferences.theme);
+      comboEnabled = settings.preferences.comboEnabled;
+      mood = moodFor(settings.profile);
+      speech.mood = mood;
       // touch 之前读取的最近使用日才是"这次启动前"的日期，用于久别问候。
       const previousSeenDay = settings.profile?.lastSeenDay ?? null;
       speech.setProfile(settings.profile, previousSeenDay);
       void core.invoke<PetProfile>('touch_profile', { todayDay: localDayNumber() })
-        .then((profile) => speech.setProfile(profile, previousSeenDay))
+        .then((profile) => {
+          speech.setProfile(profile, previousSeenDay);
+          mood = moodFor(profile);
+          speech.mood = mood;
+        })
         .catch((error: unknown) => console.error('读取陪伴档案失败', error));
     } catch (error) {
       console.error('读取桌宠设置失败', error);
@@ -299,10 +316,92 @@ async function startBearScene(
   let idleTimer: number | undefined;
   let idleTimerAt = Infinity;
   let fishingFrameVisible = false;
+  let comboCount = 0;
+  let lastComboAt = -Infinity;
+  let comboHideTimer: number | undefined;
+  const gaze = { x: 0, y: 0 };
+  const gazeTarget = { x: 0, y: 0 };
+  let boop: { startedAt: number; tilt: number } | null = null;
+  let lastBoopAt = -Infinity;
+  let lastHeadTap: { at: number; x: number; y: number } | null = null;
+  const statsDelta = { keys: 0, headRubs: 0, cheekPinches: 0, boops: 0, feeds: 0, fishingSessions: 0, fishingMs: 0 };
+  let fishingStartedAt: number | null = null;
 
   function setProjectionEnabled(enabled: boolean): void {
     projectionEnabled = enabled;
     if (!enabled) projectionLayer.replaceChildren();
+  }
+
+  function moodFor(profile?: PetProfile | null): 'low' | 'normal' | 'high' {
+    const intimacy = profile?.intimacy ?? 30;
+    if (intimacy < 30) return 'low';
+    if (intimacy >= 70) return 'high';
+    return 'normal';
+  }
+
+  function applyProfile(profile: PetProfile): void {
+    speech.setProfile(profile, profile.lastSeenDay);
+    mood = moodFor(profile);
+    speech.mood = mood;
+  }
+
+  function updateGaze(cursor: { x: number; y: number }): void {
+    gazeTarget.x = Math.max(-10, Math.min(10, cursor.x * 8));
+    gazeTarget.y = Math.max(-7, Math.min(7, cursor.y * 6));
+    scheduleMotion();
+  }
+
+  function boopAt(now: number): { amount: number; tilt: number } | null {
+    if (!boop) return null;
+    const t = (now - boop.startedAt) / 480;
+    if (t >= 1) {
+      boop = null;
+      return null;
+    }
+    const wave = Math.abs(Math.sin(t * Math.PI * 4)) * (1 - t);
+    return { amount: wave, tilt: boop.tilt };
+  }
+
+  function startBoop(tilt: number, trigger: 'boop' | 'ear'): void {
+    const now = performance.now();
+    if (now - lastBoopAt < 2_000) return;
+    lastBoopAt = now;
+    boop = { startedAt: now, tilt };
+    statsDelta.boops += 1;
+    speech.say(trigger);
+    scheduleMotion();
+  }
+
+  function bumpCombo(now: number): void {
+    if (!comboEnabled) return;
+    if (now - lastComboAt > 700) comboCount = 0;
+    comboCount += 1;
+    lastComboAt = now;
+    if (comboCount < 3) return;
+    comboLayer.textContent = `${comboCount} 连击`;
+    comboLayer.dataset.tier = comboCount >= 50 ? '3' : comboCount >= 25 ? '2' : comboCount >= 10 ? '1' : '0';
+    comboLayer.hidden = false;
+    comboLayer.classList.remove('pulse');
+    void comboLayer.offsetWidth;
+    comboLayer.classList.add('pulse');
+    window.clearTimeout(comboHideTimer);
+    comboHideTimer = window.setTimeout(() => {
+      comboLayer.hidden = true;
+    }, 1_200);
+  }
+
+  function flushStats(): void {
+    if (!core) return;
+    const delta = { ...statsDelta };
+    if (Object.values(delta).every((value) => value === 0)) return;
+    for (const key of Object.keys(statsDelta) as (keyof typeof statsDelta)[]) statsDelta[key] = 0;
+    void core
+      .invoke('record_stats', { todayDay: localDayNumber(), delta })
+      .catch((error: unknown) => {
+        // 提交失败时把增量加回内存，下次再试。
+        for (const key of Object.keys(delta) as (keyof typeof statsDelta)[]) statsDelta[key] += delta[key];
+        console.error('提交互动统计失败', error);
+      });
   }
 
   function fishingMotionAt(now: number): FishingMotion | null {
@@ -371,6 +470,10 @@ async function startBearScene(
     projectionLayer.replaceChildren();
     updateSceneLabel();
     status.textContent = `${character}${idleDescriptions[kind]}`;
+    if (kind === 'fishing') {
+      statsDelta.fishingSessions += 1;
+      fishingStartedAt = now;
+    }
     if (kind === 'fishing' || kind === 'phone' || kind === 'sleep') speech.say(kind);
   }
 
@@ -378,6 +481,10 @@ async function startBearScene(
     if (!activeIdle) return;
     const elapsedMs = now - activeIdle.startedAt;
     if (isShortIdle(activeIdle.kind)) lastShortIdleEndedAt = now;
+    if (activeIdle.kind === 'fishing' && fishingStartedAt !== null) {
+      statsDelta.fishingMs += Math.max(0, now - fishingStartedAt);
+      fishingStartedAt = null;
+    }
     if (reducedMotion.matches) {
       idleExit = null;
     } else if (activeIdle.kind === 'fishing') {
@@ -495,6 +602,10 @@ async function startBearScene(
     }
     const amount = isFishingVisible(fishing) ? fishing.amount : 0;
     const facing = gazeKey ? keyPosition(gazeKey, workstation.devicesFacePet).facing : 'left';
+    const seated = activeIdle === null && idleExit === null && !characterSwitch
+      && entranceStartedAt === null && exitStartedAt === null && cheekPinch.amount === 0;
+    const gazeOffset = seated ? gaze : undefined;
+    const boopMotion = boopAt(now);
     if (characterSwitch) {
       headHitArea = null;
       fishingFrameVisible = false;
@@ -521,7 +632,7 @@ async function startBearScene(
     }
     if (!fishing || amount === 0) {
       headHitArea = drawBearScene(ctx, left.pose, right.pose, workstation, character, facing, headRub, sweatMotion,
-        undefined, 1, deskIdle);
+        undefined, 1, deskIdle, false, gazeOffset, boopMotion);
       return;
     }
 
@@ -736,8 +847,12 @@ async function startBearScene(
     if (settledToRest) cheekPinch.amount = approach(cheekPinch.amount, pinchAmount, pinchAmountBlend, 0.005);
     if (cheekPinch.amount === 0) cheekPinch.returning = false;
     const pinchMoving = cheekPinch.x !== pinchX || cheekPinch.y !== pinchY || cheekPinch.amount !== pinchAmount;
+    const gazeMoving = Math.abs(gaze.x - gazeTarget.x) > 0.05 || Math.abs(gaze.y - gazeTarget.y) > 0.05;
+    const gazeBlend = immediate ? 1 : 1 - Math.exp(-10 * seconds);
+    gaze.x = approach(gaze.x, gazeTarget.x, gazeBlend, 0.05);
+    gaze.y = approach(gaze.y, gazeTarget.y, gazeBlend, 0.05);
     render();
-    return leftMoving || rightMoving || mouseMoving || headMoving || pinchMoving;
+    return leftMoving || rightMoving || mouseMoving || headMoving || pinchMoving || gazeMoving;
   }
 
   function animate(time: number): void {
@@ -761,7 +876,7 @@ async function startBearScene(
     const handsMoving = updateScene(seconds);
     const idleEntering = !document.hidden && activeIdle !== null
       && time - activeIdle.startedAt < idleEnterDuration(activeIdle.kind);
-    if (keysMoving || handsMoving || sweat || idleExit || idleEntering || pendingSleep || characterSwitch || entranceStartedAt !== null || (exitStartedAt !== null && performance.now() - exitStartedAt < exitMs)) {
+    if (keysMoving || handsMoving || sweat || idleExit || idleEntering || pendingSleep || characterSwitch || entranceStartedAt !== null || boop || (exitStartedAt !== null && performance.now() - exitStartedAt < exitMs)) {
       frameId = requestAnimationFrame(animate);
     }
     else {
@@ -781,7 +896,7 @@ async function startBearScene(
       if (motion.progress === 0) motions.delete(key);
     }
     updateScene(changeKeySeconds, true);
-    if (!reducedMotion.matches && (sweat || idleExit || pendingSleep || characterSwitch || entranceStartedAt !== null || exitStartedAt !== null)) scheduleMotion();
+    if (!reducedMotion.matches && (sweat || idleExit || pendingSleep || characterSwitch || entranceStartedAt !== null || exitStartedAt !== null || boop)) scheduleMotion();
   }
 
   function scheduleMotion(): void {
@@ -802,6 +917,8 @@ async function startBearScene(
 
   function recordKeyPress(): void {
     const now = performance.now();
+    bumpCombo(now);
+    statsDelta.keys += 1;
     if (now - lastKeyPressAt > rapidKeyGapMs) typingStartedAt = now;
     lastKeyPressAt = now;
     if (now - typingStartedAt <= sweatDelayMs) return;
@@ -973,6 +1090,10 @@ async function startBearScene(
     return hitTestHead(headHitArea?.cheek, point);
   }
 
+  function isOnEar(point: MousePosition): boolean {
+    return hitTestHead(headHitArea?.ear, point);
+  }
+
   function stopHeadRub(): boolean {
     if (!headRubGesture) return false;
     const { pointerId } = headRubGesture;
@@ -1036,25 +1157,44 @@ async function startBearScene(
     const key = fishingFrameVisible || characterSwitch || entranceStartedAt !== null
       ? undefined : keyAtPoint(point.x, point.y, workstation.devicesFacePet);
     if (!key) {
+      if (event.isPrimary && event.pointerType === 'mouse' && isOnEar(point)) {
+        const tilt = point.x < scene.width / 2 ? -0.12 : 0.12;
+        resetPointer();
+        startBoop(tilt, 'ear');
+        return;
+      }
       if (event.isPrimary && event.pointerType === 'mouse' && !activeIdle && !idleExit && isOnCheek(point)) {
         canvas.setPointerCapture(event.pointerId);
-        cheekPinchGesture = { pointerId: event.pointerId, start: point, offset: { x: 0, y: 0 } };
+        cheekPinchGesture = { pointerId: event.pointerId, start: point, offset: { x: 0, y: 0 }, startedAt: performance.now() };
         cheekPinch.returning = false;
         resetPointer();
         canvas.classList.remove('head-rub-hover');
         canvas.classList.add('head-rubbing');
         status.textContent = `正在捏${character}的脸`;
         speech.say('cheekPinch');
+        statsDelta.cheekPinches += 1;
         updateSceneLabel();
         scheduleMotion();
       } else if (event.isPrimary && event.pointerType === 'mouse' && isOnHead(point)) {
+        const now = performance.now();
+        if (lastHeadTap && now - lastHeadTap.at < 350
+          && Math.hypot(point.x - lastHeadTap.x, point.y - lastHeadTap.y) < 6) {
+          lastHeadTap = null;
+          resetPointer();
+          startBoop(0, 'boop');
+          return;
+        }
         canvas.setPointerCapture(event.pointerId);
-        headRubGesture = { pointerId: event.pointerId, start: point, offset: { x: 0, y: 0 } };
+        headRubGesture = { pointerId: event.pointerId, start: point, offset: { x: 0, y: 0 }, startedAt: now };
         resetPointer();
         canvas.classList.remove('head-rub-hover');
         canvas.classList.add('head-rubbing');
         status.textContent = `正在揉${character}的头`;
         speech.say('headRub');
+        statsDelta.headRubs += 1;
+        void core?.invoke<PetProfile>('record_care', { todayDay: localDayNumber(), action: 'headRub' })
+          .then(applyProfile)
+          .catch((error: unknown) => console.error('记录互动失败', error));
         scheduleMotion();
       } else if (petWindow && event.isPrimary) void petWindow.startDragging();
       return;
@@ -1068,7 +1208,14 @@ async function startBearScene(
   });
   const endPointer = (event: PointerEvent) => {
     if (cheekPinchGesture?.pointerId === event.pointerId && stopCheekPinch()) scheduleMotion();
-    if (headRubGesture?.pointerId === event.pointerId && stopHeadRub()) scheduleMotion();
+    if (headRubGesture?.pointerId === event.pointerId) {
+      const gesture = headRubGesture;
+      const now = performance.now();
+      const tapped = now - gesture.startedAt < 300
+        && Math.hypot(gesture.offset.x, gesture.offset.y) < 6;
+      if (stopHeadRub()) scheduleMotion();
+      if (tapped) lastHeadTap = { at: now, x: gesture.start.x, y: gesture.start.y };
+    }
     if (pendingKeyTap?.pointerId === event.pointerId) {
       finishKeyTap(event.type === 'pointerup' && event.button === 0 && !movedPastTap(event, pendingKeyTap.start));
     }
@@ -1124,7 +1271,12 @@ async function startBearScene(
       setSceneOpacity(payload.opacity);
       speech.nickname = payload.nickname;
       speech.enabled = payload.bubbleEnabled;
+      speech.setBirthday(payload.birthday);
+      applyTheme(payload.theme);
+      comboEnabled = payload.comboEnabled;
       if (!payload.bubbleEnabled) speech.hide();
+      if (!comboEnabled) comboLayer.hidden = true;
+      scheduleMotion();
       if (workstation.devicesFacePet !== payload.devicesFacePet) {
         workstation.devicesFacePet = payload.devicesFacePet;
         finishKeyTap(false);
@@ -1138,11 +1290,16 @@ async function startBearScene(
       selectCharacter(payload.character);
     });
     void petWindow.listen<PetAction>('pet-input', ({ payload }) => {
-      if (payload.kind === 'reset') nativeMouse = false;
+      if (payload.kind === 'reset') {
+        nativeMouse = false;
+        gazeTarget.x = 0;
+        gazeTarget.y = 0;
+      }
       if (!inputEnabled || document.hidden || exitStartedAt !== null) return;
       if (payload.kind !== 'reset') recordActivity();
       if (payload.kind === 'mouse') {
         nativeMouse = true;
+        if (payload.cursor) updateGaze(payload.cursor);
         moveMouse(payload.dx, payload.dy);
       } else if (payload.kind === 'reset') {
         resetInput();
@@ -1157,8 +1314,25 @@ async function startBearScene(
         }
       }
     });
+    void petWindow.listen<'tea' | 'boba'>('pet-feed', ({ payload }) => {
+      if (!core || exitStartedAt !== null) return;
+      wakeFromIdle();
+      const kind: 'tea' | 'boba' = payload === 'boba' ? 'boba' : 'tea';
+      if (activeIdle?.kind !== kind) {
+        const now = performance.now();
+        startIdle(kind, now);
+        scheduleIdleTick(now);
+      }
+      speech.say('feed', { force: true });
+      scheduleMotion();
+      statsDelta.feeds += 1;
+      void core.invoke<PetProfile>('feed_pet', { todayDay: localDayNumber(), kind })
+        .then(applyProfile)
+        .catch((error: unknown) => console.error('投喂失败', error));
+    });
     void petWindow.listen('pet-exit', () => {
       if (exitStartedAt !== null) return;
+      flushStats();
       endEntrance();
       wakeFromIdle();
       stopCheekPinch(true);
@@ -1173,6 +1347,7 @@ async function startBearScene(
   }
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
+      flushStats();
       endEntrance();
       stopCheekPinch(true);
       resetInput();
@@ -1196,4 +1371,6 @@ async function startBearScene(
   if (entranceStartedAt !== null) scheduleMotion();
   else speech.greet();
   updateIdleScene();
+  window.setInterval(flushStats, 30_000);
+  window.addEventListener('pagehide', flushStats);
 }

@@ -310,7 +310,7 @@ impl CallbackState {
     fn flush_mouse(&self, now: Instant) {
         let (dx, dy) = self.mouse_delta.replace((0.0, 0.0));
         self.last_mouse.set(Some(now));
-        PetAction::Mouse { dx, dy }.emit(&self.app);
+        PetAction::Mouse { dx, dy, cursor: None }.emit(&self.app);
     }
 
     fn reset_mouse(&self) {
