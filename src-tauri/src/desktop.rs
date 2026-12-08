@@ -48,6 +48,7 @@ struct Preferences {
     birthday: String,
     theme: Theme,
     combo_enabled: bool,
+    hourly_chime: bool,
 }
 
 /// 自定义配色：毛色/腮红/键帽/投影光柱，其余颜色由主色派生。
@@ -93,6 +94,7 @@ impl Default for Preferences {
             birthday: String::new(),
             theme: Theme::default(),
             combo_enabled: true,
+            hourly_chime: true,
         }
     }
 }
@@ -111,6 +113,7 @@ pub enum PreferenceChange {
     Birthday(String),
     Theme(Theme),
     ComboEnabled(bool),
+    HourlyChime(bool),
     Autostart(bool),
     #[cfg(target_os = "macos")]
     OverFullscreen(bool),
@@ -120,6 +123,25 @@ pub enum PreferenceChange {
 struct Position {
     x: i32,
     y: i32,
+}
+
+/// 每日小愿望类型。
+#[derive(Clone, Copy, Deserialize, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum WishKind {
+    HeadRubs,
+    Feed,
+    Fishing,
+    Keys,
+}
+
+fn wish_for_day(day: u32) -> WishKind {
+    match day % 4 {
+        0 => WishKind::HeadRubs,
+        1 => WishKind::Feed,
+        2 => WishKind::Fishing,
+        _ => WishKind::Keys,
+    }
 }
 
 /// 陪伴记忆档案。日序为本地日历日（自 epoch 起的天数），由前端计算，Rust 只做整数比较。
@@ -137,6 +159,11 @@ pub struct Profile {
     total_feeds: u32,
     care_day: Option<u32>,
     rub_points_today: u32,
+    checkin_streak: u32,
+    best_streak: u32,
+    wish_day: Option<u32>,
+    wish_kind: Option<WishKind>,
+    wish_done: bool,
 }
 
 fn default_intimacy() -> u32 {
@@ -144,12 +171,17 @@ fn default_intimacy() -> u32 {
 }
 
 impl Profile {
-    /// 跨天时重置"今日"计数，不清空累计值。
+    /// 跨天时重置"今日"计数，并为新一天安排愿望。
     fn roll_day(&mut self, today: u32) {
         if self.care_day != Some(today) {
             self.care_day = Some(today);
             self.feeds_today = 0;
             self.rub_points_today = 0;
+        }
+        if self.wish_day != Some(today) {
+            self.wish_day = Some(today);
+            self.wish_kind = Some(wish_for_day(today));
+            self.wish_done = false;
         }
     }
 }
@@ -342,6 +374,8 @@ pub fn touch_profile(desktop: State<'_, Desktop>, today_day: u32) -> Result<Prof
             next.last_seen_day = Some(today_day);
             next.days_used = 1;
             next.intimacy = 30;
+            next.checkin_streak = 1;
+            next.best_streak = 1;
             next.roll_day(today_day);
         }
         Some(_) => {
@@ -356,7 +390,17 @@ pub fn touch_profile(desktop: State<'_, Desktop>, today_day: u32) -> Result<Prof
                 if missed >= 2 {
                     next.intimacy = next.intimacy.saturating_sub(5 * missed.min(20));
                 }
+                next.checkin_streak = if last.saturating_add(1) == today_day && next.checkin_streak > 0 {
+                    next.checkin_streak.saturating_add(1)
+                } else {
+                    1
+                };
+                next.best_streak = next.best_streak.max(next.checkin_streak);
                 next.last_seen_day = Some(today_day);
+            } else if next.checkin_streak == 0 {
+                // 从 0.1.2 升级时补齐连续陪伴计数。
+                next.checkin_streak = 1;
+                next.best_streak = next.best_streak.max(1);
             }
             next.roll_day(today_day);
         }
@@ -466,6 +510,29 @@ pub fn record_care(
     Ok(next)
 }
 
+/// 完成当日愿望：只奖励一次 +5 亲密度。
+#[tauri::command]
+pub fn complete_wish(desktop: State<'_, Desktop>, today_day: u32) -> Result<Profile, String> {
+    let mut file = desktop.file.lock().unwrap();
+    let current = file.saved.profile;
+    if current.wish_day != Some(today_day)
+        || current.wish_done
+        || current.wish_kind.is_none()
+        || current.last_seen_day.is_some_and(|last| today_day < last)
+    {
+        return Ok(current);
+    }
+    let mut next = current;
+    next.wish_done = true;
+    next.intimacy = next.intimacy.saturating_add(5).min(100);
+    file.saved.profile = next;
+    if let Some(task) = file.pending_save.take() {
+        task.abort();
+    }
+    file.save().map_err(|error| error.to_string())?;
+    Ok(next)
+}
+
 /// 前端批量提交互动统计，避免按键级写盘。
 #[tauri::command]
 pub fn record_stats(
@@ -538,6 +605,7 @@ pub fn set_pet_preference(
             | PreferenceChange::Birthday(_)
             | PreferenceChange::Theme(_)
             | PreferenceChange::ComboEnabled(_)
+            | PreferenceChange::HourlyChime(_)
     );
     let deferred_save = matches!(
         &change,
@@ -606,6 +674,7 @@ pub fn set_pet_preference(
             None => return Err("颜色格式不正确".into()),
         },
         PreferenceChange::ComboEnabled(value) => file.saved.preferences.combo_enabled = value,
+        PreferenceChange::HourlyChime(value) => file.saved.preferences.hourly_chime = value,
         PreferenceChange::Autostart(_) => unreachable!(),
         #[cfg(target_os = "macos")]
         PreferenceChange::OverFullscreen(value) => file.saved.macos_over_fullscreen = value,

@@ -21,7 +21,7 @@ import { makeupDurationMs, makeupNextFrameIn } from './makeupMotion';
 import { nosePickDurationMs, nosePickNextFrameIn } from './nosePick';
 import { drawCheekPinchFrame, type CheekPinchMotion } from './cheekPinch';
 import { showKeyProjection } from './keyProjection';
-import { tauri, type PetPreferences, type PetProfile, type PetSettings } from './desktopApi';
+import { tauri, type PetCounters, type PetPreferences, type PetProfile, type PetSettings, type WishKind } from './desktopApi';
 import { Speech, localDayNumber } from './speech';
 import { applyTheme } from './theme';
 
@@ -222,12 +222,22 @@ async function startBearScene(
   comboLayer.className = 'combo-layer';
   comboLayer.hidden = true;
   stage.append(comboLayer);
+  const heartLayer = document.createElement('div');
+  heartLayer.className = 'heart-layer';
+  heartLayer.setAttribute('aria-hidden', 'true');
+  stage.append(heartLayer);
   const projectionControl = document.querySelector<HTMLInputElement>('#pet-key-projection')!;
   const projectionLayer = document.querySelector<HTMLDivElement>('#key-projections')!;
   let inputEnabled = true;
   let projectionEnabled = projectionControl.checked;
   let comboEnabled = true;
   let mood: 'low' | 'normal' | 'high' = 'normal';
+  let petProfile: PetProfile | null = null;
+  let todayStatsBase: PetCounters = { keys: 0, headRubs: 0, cheekPinches: 0, boops: 0, feeds: 0, fishingSessions: 0, fishingMs: 0 };
+  let wishChecking = false;
+  let hourlyChime = true;
+  let chimeTimer: number | undefined;
+  let lastHeartAt = -Infinity;
   const depths = new Map<KeyPlacement, number>();
   const mouse = { ...mouseHome };
   const workstation = { pressDepths: depths, mouse, devicesFacePet: false };
@@ -251,6 +261,11 @@ async function startBearScene(
       speech.setBirthday(settings.preferences.birthday);
       applyTheme(settings.preferences.theme);
       comboEnabled = settings.preferences.comboEnabled;
+      hourlyChime = settings.preferences.hourlyChime;
+      petProfile = settings.profile ?? null;
+      todayStatsBase = settings.stats?.today
+        ? { ...settings.stats.today }
+        : { keys: 0, headRubs: 0, cheekPinches: 0, boops: 0, feeds: 0, fishingSessions: 0, fishingMs: 0 };
       mood = moodFor(settings.profile);
       speech.mood = mood;
       // touch 之前读取的最近使用日才是"这次启动前"的日期，用于久别问候。
@@ -258,9 +273,11 @@ async function startBearScene(
       speech.setProfile(settings.profile, previousSeenDay);
       void core.invoke<PetProfile>('touch_profile', { todayDay: localDayNumber() })
         .then((profile) => {
+          petProfile = profile;
           speech.setProfile(profile, previousSeenDay);
           mood = moodFor(profile);
           speech.mood = mood;
+          maybeCompleteWish();
         })
         .catch((error: unknown) => console.error('读取陪伴档案失败', error));
     } catch (error) {
@@ -340,9 +357,78 @@ async function startBearScene(
   }
 
   function applyProfile(profile: PetProfile): void {
+    petProfile = profile;
     speech.setProfile(profile, profile.lastSeenDay);
     mood = moodFor(profile);
     speech.mood = mood;
+  }
+
+  const wishTargets: Record<WishKind, number> = {
+    headRubs: 5,
+    feed: 1,
+    fishing: 60_000,
+    keys: 300,
+  };
+
+  function todayCounters(): PetCounters {
+    return {
+      keys: todayStatsBase.keys + statsDelta.keys,
+      headRubs: todayStatsBase.headRubs + statsDelta.headRubs,
+      cheekPinches: todayStatsBase.cheekPinches + statsDelta.cheekPinches,
+      boops: todayStatsBase.boops + statsDelta.boops,
+      feeds: todayStatsBase.feeds + statsDelta.feeds,
+      fishingSessions: todayStatsBase.fishingSessions + statsDelta.fishingSessions,
+      fishingMs: todayStatsBase.fishingMs + statsDelta.fishingMs,
+    };
+  }
+
+  function maybeCompleteWish(): void {
+    if (!core || wishChecking || !petProfile || petProfile.wishDone || !petProfile.wishKind) return;
+    if (petProfile.wishDay !== localDayNumber()) return;
+    const kind = petProfile.wishKind;
+    const counters = todayCounters();
+    const progress = kind === 'fishing'
+      ? counters.fishingMs
+      : kind === 'feed'
+        ? counters.feeds
+        : kind === 'headRubs'
+          ? counters.headRubs
+          : counters.keys;
+    if (progress < wishTargets[kind]) return;
+    wishChecking = true;
+    void core.invoke<PetProfile>('complete_wish', { todayDay: localDayNumber() })
+      .then((profile) => {
+        applyProfile(profile);
+        speech.say('wish', { force: true });
+      })
+      .catch((error: unknown) => console.error('完成愿望失败', error))
+      .finally(() => {
+        wishChecking = false;
+      });
+  }
+
+  function spawnHeart(): void {
+    if (reducedMotion.matches || heartLayer.childElementCount >= 12) return;
+    const heart = document.createElement('span');
+    heart.className = 'heart-particle';
+    heart.textContent = Math.random() < 0.5 ? '♥' : '❤';
+    heart.style.left = `${50 + (Math.random() - 0.5) * 12}%`;
+    heart.style.top = `${28 + (Math.random() - 0.5) * 6}%`;
+    heart.style.setProperty('--drift', `${(Math.random() - 0.5) * 26}px`);
+    heartLayer.append(heart);
+    window.setTimeout(() => heart.remove(), 1_200);
+  }
+
+  function scheduleChime(): void {
+    window.clearTimeout(chimeTimer);
+    const now = new Date();
+    const next = new Date(now);
+    next.setHours(now.getHours() + 1, 0, 0, 150);
+    chimeTimer = window.setTimeout(() => {
+      const hour = new Date().getHours();
+      if (hourlyChime && !document.hidden && hour >= 9 && hour <= 22) speech.say('chime', { force: true });
+      scheduleChime();
+    }, Math.max(1_000, next.getTime() - now.getTime()));
   }
 
   function updateGaze(cursor: { x: number; y: number }): void {
@@ -397,6 +483,10 @@ async function startBearScene(
     for (const key of Object.keys(statsDelta) as (keyof typeof statsDelta)[]) statsDelta[key] = 0;
     void core
       .invoke('record_stats', { todayDay: localDayNumber(), delta })
+      .then(() => {
+        for (const key of Object.keys(delta) as (keyof typeof statsDelta)[]) todayStatsBase[key] += delta[key];
+        maybeCompleteWish();
+      })
       .catch((error: unknown) => {
         // 提交失败时把增量加回内存，下次再试。
         for (const key of Object.keys(delta) as (keyof typeof statsDelta)[]) statsDelta[key] += delta[key];
@@ -484,6 +574,7 @@ async function startBearScene(
     if (activeIdle.kind === 'fishing' && fishingStartedAt !== null) {
       statsDelta.fishingMs += Math.max(0, now - fishingStartedAt);
       fishingStartedAt = null;
+      maybeCompleteWish();
     }
     if (reducedMotion.matches) {
       idleExit = null;
@@ -919,6 +1010,7 @@ async function startBearScene(
     const now = performance.now();
     bumpCombo(now);
     statsDelta.keys += 1;
+    if (statsDelta.keys % 25 === 0) maybeCompleteWish();
     if (now - lastKeyPressAt > rapidKeyGapMs) typingStartedAt = now;
     lastKeyPressAt = now;
     if (now - typingStartedAt <= sweatDelayMs) return;
@@ -1019,6 +1111,11 @@ async function startBearScene(
       const dy = point.y - cheekPinchGesture.start.y;
       const scale = Math.max(1, Math.hypot(dx, dy) / headRubRadius);
       cheekPinchGesture.offset = { x: dx / scale, y: dy / scale };
+      const now = performance.now();
+      if (now - lastHeartAt > 120) {
+        lastHeartAt = now;
+        spawnHeart();
+      }
       scheduleMotion();
       return;
     }
@@ -1034,6 +1131,11 @@ async function startBearScene(
       // 保留鼠标移动方向，限制拖出头部后颈部的摆幅。
       const scale = Math.max(1, Math.hypot(dx, dy) / headRubRadius);
       headRubGesture.offset = { x: dx / scale, y: dy / scale };
+      const now = performance.now();
+      if (now - lastHeartAt > 80) {
+        lastHeartAt = now;
+        spawnHeart();
+      }
       scheduleMotion();
       return;
     }
@@ -1193,7 +1295,10 @@ async function startBearScene(
         speech.say('headRub');
         statsDelta.headRubs += 1;
         void core?.invoke<PetProfile>('record_care', { todayDay: localDayNumber(), action: 'headRub' })
-          .then(applyProfile)
+          .then((profile) => {
+            applyProfile(profile);
+            maybeCompleteWish();
+          })
           .catch((error: unknown) => console.error('记录互动失败', error));
         scheduleMotion();
       } else if (petWindow && event.isPrimary) void petWindow.startDragging();
@@ -1274,6 +1379,7 @@ async function startBearScene(
       speech.setBirthday(payload.birthday);
       applyTheme(payload.theme);
       comboEnabled = payload.comboEnabled;
+      hourlyChime = payload.hourlyChime;
       if (!payload.bubbleEnabled) speech.hide();
       if (!comboEnabled) comboLayer.hidden = true;
       scheduleMotion();
@@ -1327,7 +1433,10 @@ async function startBearScene(
       scheduleMotion();
       statsDelta.feeds += 1;
       void core.invoke<PetProfile>('feed_pet', { todayDay: localDayNumber(), kind })
-        .then(applyProfile)
+        .then((profile) => {
+          applyProfile(profile);
+          maybeCompleteWish();
+        })
         .catch((error: unknown) => console.error('投喂失败', error));
     });
     void petWindow.listen('pet-exit', () => {
@@ -1373,4 +1482,5 @@ async function startBearScene(
   updateIdleScene();
   window.setInterval(flushStats, 30_000);
   window.addEventListener('pagehide', flushStats);
+  scheduleChime();
 }

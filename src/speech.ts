@@ -13,7 +13,9 @@ export type SpeechTrigger =
   | 'quit'
   | 'boop'
   | 'ear'
-  | 'feed';
+  | 'feed'
+  | 'wish'
+  | 'chime';
 
 export type SpeechMood = 'low' | 'normal' | 'high';
 
@@ -49,6 +51,8 @@ const phraseBook: Record<SpeechTrigger, readonly string[]> = {
   boop: ['别戳啦～', '再戳就要生气了', '痒痒的！'],
   ear: ['痒～', '别碰耳朵！', '耳朵要竖起来了'],
   feed: ['谢谢 {name}！', '好喝～', '是热的，刚好'],
+  wish: ['愿望完成！谢谢你', '今天的小愿望达成啦', '{name} 真靠谱'],
+  chime: ['整点啦，喝口水吧', '起来伸个懒腰吧，{name}', '让眼睛休息一下'],
 };
 
 /** 心情不同时替换部分台词的语气。 */
@@ -176,6 +180,10 @@ export class Speech {
     if (previous !== null && today - previous >= 3) {
       return pick(['好久不见，{name}！', '第 {days} 天见到 {name} 啦', '这几天去哪啦，{name}']);
     }
+    const streak = this.profile?.checkinStreak ?? 0;
+    if ([2, 3, 7, 14, 30, 50, 100].includes(streak)) {
+      return pick(['连续陪伴第 {streak} 天啦，{name}', '第 {streak} 天见到 {name}，继续保持！']);
+    }
     if (Math.random() < 0.08) return pick(rareGreetings);
     const hour = now.getHours();
     if (hour >= 23 || hour < 5) return pick(['夜猫子 {name}，又熬夜', '该睡啦，{name}']);
@@ -188,7 +196,8 @@ export class Speech {
     const name = this.nickname.trim();
     this.bubble.textContent = template
       .replaceAll('{name}', name || '你')
-      .replaceAll('{days}', String(this.daysSinceFirst()));
+      .replaceAll('{days}', String(this.daysSinceFirst()))
+      .replaceAll('{streak}', String(this.profile?.checkinStreak ?? 1));
     this.bubble.hidden = false;
     // 连续触发时重新开始淡入：先移除类、强制回流、再加回。
     this.bubble.classList.remove('visible');

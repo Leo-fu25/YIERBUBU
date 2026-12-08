@@ -33,7 +33,11 @@ export interface PetPreferences {
   theme: ThemeColors;
   /** 连击特效开关。 */
   comboEnabled: boolean;
+  /** 整点提醒开关。 */
+  hourlyChime: boolean;
 }
+
+export type WishKind = 'headRubs' | 'feed' | 'fishing' | 'keys';
 
 /** 陪伴记忆档案：日序为本地日历日（自 epoch 起的天数）。 */
 export interface PetProfile {
@@ -47,6 +51,11 @@ export interface PetProfile {
   totalFeeds: number;
   careDay: number | null;
   rubPointsToday: number;
+  checkinStreak: number;
+  bestStreak: number;
+  wishDay: number | null;
+  wishKind: WishKind | null;
+  wishDone: boolean;
 }
 
 export interface PetCounters {

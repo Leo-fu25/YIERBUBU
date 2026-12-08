@@ -1,7 +1,7 @@
 import './settings.css';
 import {
-  tauri, type MacosInputStatus, type PetPreferences, type PetProfile, type PetSettings, type PetStats,
-  type PreferenceChange, type ThemeColors,
+  tauri, type MacosInputStatus, type PetCounters, type PetPreferences, type PetProfile, type PetSettings,
+  type PetStats, type PreferenceChange, type ThemeColors, type WishKind,
 } from './desktopApi';
 import { localDayNumber } from './speech';
 import { defaultTheme } from './themeDefaults';
@@ -114,10 +114,25 @@ function titleFor(profile?: PetProfile, stats?: PetStats): string {
   return '初次见面';
 }
 
+const wishInfo: Record<WishKind, { label: string; target: number; unit: string; value: (counters: PetCounters) => number }> = {
+  headRubs: { label: '摸摸头', target: 5, unit: '次', value: (counters) => counters.headRubs },
+  feed: { label: '投喂', target: 1, unit: '次', value: (counters) => counters.feeds },
+  fishing: { label: '摸鱼', target: 60, unit: '秒', value: (counters) => Math.round(counters.fishingMs / 1000) },
+  keys: { label: '敲键', target: 300, unit: '次', value: (counters) => counters.keys },
+};
+
 function showCompanionStatus(profile?: PetProfile, stats?: PetStats): void {
   const lines: string[] = [];
   if (profile) {
-    lines.push(`亲密度 ${profile.intimacy}/100 · 连续投喂 ${profile.feedStreak} 天 · 累计投喂 ${profile.totalFeeds} 次`);
+    lines.push(`亲密度 ${profile.intimacy}/100 · 连续陪伴 ${profile.checkinStreak} 天（最佳 ${profile.bestStreak} 天）`);
+    lines.push(`连续投喂 ${profile.feedStreak} 天 · 累计投喂 ${profile.totalFeeds} 次`);
+    if (profile.wishKind) {
+      const info = wishInfo[profile.wishKind];
+      const progress = profile.wishDone
+        ? info.target
+        : Math.min(info.target, stats ? info.value(stats.today) : 0);
+      lines.push(`今日愿望：${info.label} ${progress}/${info.target} ${info.unit}${profile.wishDone ? ' · 已达成' : ''}`);
+    }
   }
   if (stats) {
     const today = stats.today;
@@ -244,6 +259,8 @@ function preferenceFor(input: EventTarget | null): PreferenceChange | undefined 
       return { kind: 'bubbleEnabled', value: input.checked };
     case 'comboEnabled':
       return { kind: 'comboEnabled', value: input.checked };
+    case 'hourlyChime':
+      return { kind: 'hourlyChime', value: input.checked };
     case 'autostart':
     case 'overFullscreen':
       return { kind: input.name, value: input.checked };

@@ -378,3 +378,30 @@ h1 {
 @media (prefers-reduced-motion: reduce) {
   .combo-layer.pulse { animation: none; }
 }
+
+/* 揉头/捏脸爱心粒子：仅展示，不拦截鼠标。 */
+.heart-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.heart-particle {
+  position: absolute;
+  color: #e86a8a;
+  font-size: clamp(11px, 3cqw, 15px);
+  animation: heart-float 1.2s ease-out forwards;
+  will-change: transform, opacity;
+}
+
+@keyframes heart-float {
+  0% { opacity: 0; transform: translate(0, 0) scale(.6); }
+  15% { opacity: .95; }
+  100% { opacity: 0; transform: translate(var(--drift, 0), -46px) scale(1.1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .heart-particle { display: none; }
+}
