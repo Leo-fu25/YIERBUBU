@@ -133,7 +133,7 @@ function dayLabel(day: number): string {
 }
 
 function zeroCounters(): PetCounters {
-  return { keys: 0, headRubs: 0, cheekPinches: 0, boops: 0, feeds: 0, fishingSessions: 0, fishingMs: 0 };
+  return { keys: 0, headRubs: 0, cheekPinches: 0, boops: 0, feeds: 0, fishingSessions: 0, fishingMs: 0, fishCaught: 0 };
 }
 
 type ProgressKind = 'keys' | 'headRubs' | 'feeds' | 'fishingMs' | 'intimacy';

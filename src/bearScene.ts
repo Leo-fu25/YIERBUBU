@@ -162,6 +162,7 @@ export interface HeadHitArea {
   path: Path2D;
   cheek?: Path2D;
   ear?: Path2D;
+  fish?: Path2D;
   transform: DOMMatrix;
 }
 

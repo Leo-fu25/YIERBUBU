@@ -16,7 +16,8 @@ export type SpeechTrigger =
   | 'feed'
   | 'wish'
   | 'chime'
-  | 'levelUp';
+  | 'levelUp'
+  | 'catch';
 
 export type SpeechMood = 'low' | 'normal' | 'high';
 
@@ -55,6 +56,7 @@ const phraseBook: Record<SpeechTrigger, readonly string[]> = {
   wish: ['愿望完成！谢谢你', '今天的小愿望达成啦', '{name} 真靠谱'],
   chime: ['整点啦，喝口水吧', '起来伸个懒腰吧，{name}', '让眼睛休息一下'],
   levelUp: ['我们又熟了一点', 'Lv.{level} 啦！', '感觉和你更亲近了'],
+  catch: ['抓到一条！', '好大一条', '再来再来', '嘿嘿，跑不掉'],
 };
 
 /** 心情不同时替换部分台词的语气。 */

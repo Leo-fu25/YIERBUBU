@@ -53,6 +53,7 @@ export interface PetProfile {
   totalFeeds: number;
   careDay: number | null;
   rubPointsToday: number;
+  fishPointsToday: number;
   checkinStreak: number;
   bestStreak: number;
   wishDay: number | null;
@@ -69,6 +70,7 @@ export interface PetCounters {
   feeds: number;
   fishingSessions: number;
   fishingMs: number;
+  fishCaught: number;
 }
 
 export interface PetStats {

@@ -162,6 +162,7 @@ pub struct Profile {
     total_feeds: u32,
     care_day: Option<u32>,
     rub_points_today: u32,
+    fish_points_today: u32,
     checkin_streak: u32,
     best_streak: u32,
     #[serde(default)]
@@ -182,6 +183,7 @@ impl Profile {
             self.care_day = Some(today);
             self.feeds_today = 0;
             self.rub_points_today = 0;
+            self.fish_points_today = 0;
         }
         if self.wish_day != Some(today) {
             self.wish_day = Some(today);
@@ -202,6 +204,7 @@ pub struct Counters {
     feeds: u64,
     fishing_sessions: u64,
     fishing_ms: u64,
+    fish_caught: u64,
 }
 
 impl Counters {
@@ -213,6 +216,7 @@ impl Counters {
         self.feeds = self.feeds.saturating_add(other.feeds);
         self.fishing_sessions = self.fishing_sessions.saturating_add(other.fishing_sessions);
         self.fishing_ms = self.fishing_ms.saturating_add(other.fishing_ms);
+        self.fish_caught = self.fish_caught.saturating_add(other.fish_caught);
     }
 }
 
@@ -434,6 +438,7 @@ pub enum CareAction {
     HeadRub,
     CheekPinch,
     Boop,
+    FishingCatch,
 }
 
 /// 投喂：当日首次 +5，其余 +3；首次投喂推进连续天数。
@@ -505,6 +510,11 @@ pub fn record_care(
     next.roll_day(today_day);
     if matches!(action, CareAction::HeadRub) && next.rub_points_today < 10 {
         next.rub_points_today += 1;
+        next.intimacy = next.intimacy.saturating_add(1).min(100);
+        next.best_intimacy = next.best_intimacy.max(next.intimacy);
+    }
+    if matches!(action, CareAction::FishingCatch) && next.fish_points_today < 5 {
+        next.fish_points_today += 1;
         next.intimacy = next.intimacy.saturating_add(1).min(100);
         next.best_intimacy = next.best_intimacy.max(next.intimacy);
     }

@@ -227,6 +227,10 @@ async function startBearScene(
   heartLayer.className = 'heart-layer';
   heartLayer.setAttribute('aria-hidden', 'true');
   stage.append(heartLayer);
+  const fishBadge = document.createElement('div');
+  fishBadge.className = 'fish-badge';
+  fishBadge.hidden = true;
+  stage.append(fishBadge);
   const projectionControl = document.querySelector<HTMLInputElement>('#pet-key-projection')!;
   const projectionLayer = document.querySelector<HTMLDivElement>('#key-projections')!;
   let inputEnabled = true;
@@ -235,11 +239,15 @@ async function startBearScene(
   let mood: 'low' | 'normal' | 'high' = 'normal';
   let lastLevel = 1;
   let petProfile: PetProfile | null = null;
-  let todayStatsBase: PetCounters = { keys: 0, headRubs: 0, cheekPinches: 0, boops: 0, feeds: 0, fishingSessions: 0, fishingMs: 0 };
+  let todayStatsBase: PetCounters = { keys: 0, headRubs: 0, cheekPinches: 0, boops: 0, feeds: 0, fishingSessions: 0, fishingMs: 0, fishCaught: 0 };
   let wishChecking = false;
   let hourlyChime = true;
   let chimeTimer: number | undefined;
   let lastHeartAt = -Infinity;
+  let fishScore = 0;
+  let fishCombo = 0;
+  let fishComboAt = -Infinity;
+  let lastCatchAt = -Infinity;
   const depths = new Map<KeyPlacement, number>();
   const mouse = { ...mouseHome };
   const workstation = { pressDepths: depths, mouse, devicesFacePet: false };
@@ -270,7 +278,7 @@ async function startBearScene(
       speech.level = lastLevel;
       todayStatsBase = settings.stats?.today
         ? { ...settings.stats.today }
-        : { keys: 0, headRubs: 0, cheekPinches: 0, boops: 0, feeds: 0, fishingSessions: 0, fishingMs: 0 };
+        : { keys: 0, headRubs: 0, cheekPinches: 0, boops: 0, feeds: 0, fishingSessions: 0, fishingMs: 0, fishCaught: 0 };
       mood = moodFor(settings.profile);
       speech.mood = mood;
       // touch 之前读取的最近使用日才是"这次启动前"的日期，用于久别问候。
@@ -346,7 +354,7 @@ async function startBearScene(
   let boop: { startedAt: number; tilt: number } | null = null;
   let lastBoopAt = -Infinity;
   let lastHeadTap: { at: number; x: number; y: number } | null = null;
-  const statsDelta = { keys: 0, headRubs: 0, cheekPinches: 0, boops: 0, feeds: 0, fishingSessions: 0, fishingMs: 0 };
+  const statsDelta = { keys: 0, headRubs: 0, cheekPinches: 0, boops: 0, feeds: 0, fishingSessions: 0, fishingMs: 0, fishCaught: 0 };
   let fishingStartedAt: number | null = null;
 
   function setProjectionEnabled(enabled: boolean): void {
@@ -393,6 +401,7 @@ async function startBearScene(
       feeds: todayStatsBase.feeds + statsDelta.feeds,
       fishingSessions: todayStatsBase.fishingSessions + statsDelta.fishingSessions,
       fishingMs: todayStatsBase.fishingMs + statsDelta.fishingMs,
+      fishCaught: todayStatsBase.fishCaught + statsDelta.fishCaught,
     };
   }
 
@@ -577,6 +586,10 @@ async function startBearScene(
     if (kind === 'fishing') {
       statsDelta.fishingSessions += 1;
       fishingStartedAt = now;
+      fishScore = 0;
+      fishCombo = 0;
+      fishComboAt = -Infinity;
+      updateFishBadge();
     }
     if (kind === 'fishing' || kind === 'phone' || kind === 'sleep') speech.say(kind);
   }
@@ -588,6 +601,7 @@ async function startBearScene(
     if (activeIdle.kind === 'fishing' && fishingStartedAt !== null) {
       statsDelta.fishingMs += Math.max(0, now - fishingStartedAt);
       fishingStartedAt = null;
+      fishBadge.hidden = true;
       maybeCompleteWish();
     }
     if (reducedMotion.matches) {
@@ -675,6 +689,7 @@ async function startBearScene(
     const now = performance.now();
     ctx.setTransform(canvas.width / scene.width, 0, 0, canvas.height / scene.height, 0, 0);
     ctx.clearRect(0, 0, scene.width, scene.height);
+    fishBadge.hidden = true;
     if (exitStartedAt !== null) {
       const elapsed = Math.min(now - exitStartedAt, exitMs);
       headHitArea = null;
@@ -748,6 +763,8 @@ async function startBearScene(
       const titleOpacity = smoothStep((amount - 0.82) / 0.18);
       drawSceneChair(ctx, character, { swivel: 1 });
       headHitArea = drawFishingFrame(ctx, character, elapsed, titleOpacity);
+      fishBadge.hidden = false;
+      updateFishBadge();
       // 唤醒时先把当前拍鱼动作收回交接帧，再沿同一段坐姿动画返回。
       const exitFrom = Math.min(1, fishing.elapsedMs / fishingEnterMs);
       if (idleExit?.kind === 'fishing' && amount < exitFrom && exitFrom > fishingHandoff) {
@@ -1210,6 +1227,32 @@ async function startBearScene(
     return hitTestHead(headHitArea?.ear, point);
   }
 
+  function isOnFish(point: MousePosition): boolean {
+    return hitTestHead(headHitArea?.fish, point);
+  }
+
+  function updateFishBadge(): void {
+    const today = todayStatsBase.fishCaught + statsDelta.fishCaught;
+    fishBadge.textContent = `🐟 本局 ${fishScore}${fishCombo > 1 ? ` ×${fishCombo}` : ''} · 今日 ${today}`;
+  }
+
+  function catchFish(): void {
+    const now = performance.now();
+    if (now - lastCatchAt < 260) return;
+    lastCatchAt = now;
+    fishScore += 1;
+    fishCombo = now - fishComboAt < 1_500 ? fishCombo + 1 : 1;
+    fishComboAt = now;
+    statsDelta.fishCaught += 1;
+    speech.say('catch');
+    updateFishBadge();
+    if (fishScore % 5 === 0 && core) {
+      void core.invoke<PetProfile>('record_care', { todayDay: localDayNumber(), action: 'fishingCatch' })
+        .then(applyProfile)
+        .catch((error: unknown) => console.error('记录点鱼失败', error));
+    }
+  }
+
   function stopHeadRub(): boolean {
     if (!headRubGesture) return false;
     const { pointerId } = headRubGesture;
@@ -1273,6 +1316,11 @@ async function startBearScene(
     const key = fishingFrameVisible || characterSwitch || entranceStartedAt !== null
       ? undefined : keyAtPoint(point.x, point.y, workstation.devicesFacePet);
     if (!key) {
+      if (event.isPrimary && event.pointerType === 'mouse' && fishingFrameVisible
+        && activeIdle?.kind === 'fishing' && !idleExit && isOnFish(point)) {
+        catchFish();
+        return;
+      }
       if (event.isPrimary && event.pointerType === 'mouse' && isOnEar(point)) {
         const tilt = point.x < scene.width / 2 ? -0.12 : 0.12;
         resetPointer();
