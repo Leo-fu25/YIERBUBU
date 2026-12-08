@@ -422,6 +422,8 @@ function preferenceFor(input: EventTarget | null): PreferenceChange | undefined 
       return { kind: 'hourlyChime', value: input.checked };
     case 'fishSound':
       return { kind: 'fishSound', value: input.checked };
+    case 'fishAuto':
+      return { kind: 'fishAuto', value: input.checked };
     case 'autostart':
     case 'overFullscreen':
       return { kind: input.name, value: input.checked };

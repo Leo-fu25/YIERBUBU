@@ -39,6 +39,8 @@ export interface PetPreferences {
   accessory: string;
   /** 摸鱼敲击音效开关。 */
   fishSound: boolean;
+  /** 自动敲击开关。 */
+  fishAuto: boolean;
 }
 
 export type WishKind = 'headRubs' | 'feed' | 'fishing' | 'keys';

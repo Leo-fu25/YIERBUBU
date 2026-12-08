@@ -249,6 +249,7 @@ async function startBearScene(
   let fishComboAt = -Infinity;
   let lastCatchAt = -Infinity;
   let fishSound = true;
+  let fishAuto = false;
   let audioContext: AudioContext | null = null;
   let suppressWakeUntil = 0;
   let pendingFishing = false;
@@ -279,6 +280,7 @@ async function startBearScene(
       comboEnabled = settings.preferences.comboEnabled;
       hourlyChime = settings.preferences.hourlyChime;
       fishSound = settings.preferences.fishSound;
+      fishAuto = settings.preferences.fishAuto;
       launchFishing = settings.startFishing === true;
       petProfile = settings.profile ?? null;
       lastLevel = levelFor(settings.profile?.intimacy ?? 30).level;
@@ -1266,7 +1268,7 @@ async function startBearScene(
 
   const fishPhrases = ['摸鱼值 +1', '功德 +1', '带薪摸鱼', '老板没看见', '鱼：别拍了', '再摸一条', '摸鱼中，勿扰'];
 
-  function playKnockSound(): void {
+  function playKnockSound(auto = false): void {
     if (!fishSound) return;
     try {
       audioContext ??= new AudioContext();
@@ -1278,7 +1280,7 @@ async function startBearScene(
       osc.type = 'sine';
       osc.frequency.setValueAtTime(340, now);
       osc.frequency.exponentialRampToValueAtTime(120, now + 0.09);
-      gain.gain.setValueAtTime(0.16, now);
+      gain.gain.setValueAtTime(auto ? 0.07 : 0.16, now);
       gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.13);
       osc.connect(gain);
       gain.connect(ctx.destination);
@@ -1307,23 +1309,27 @@ async function startBearScene(
     window.setTimeout(() => ripple.remove(), 560);
   }
 
-  function catchFish(): void {
+  function catchFish(auto = false): void {
     const now = performance.now();
     if (now - lastCatchAt < 260) return;
     lastCatchAt = now;
-    suppressWakeUntil = now + 350;
+    if (!auto) suppressWakeUntil = now + 350;
     fishScore += 1;
-    fishCombo = now - fishComboAt < 1_500 ? fishCombo + 1 : 1;
-    fishComboAt = now;
+    if (auto) {
+      fishCombo = 1;
+    } else {
+      fishCombo = now - fishComboAt < 1_500 ? fishCombo + 1 : 1;
+      fishComboAt = now;
+    }
     statsDelta.fishCaught += 1;
-    playKnockSound();
+    playKnockSound(auto);
     spawnFishFeedback(fishScore % 10 === 0
       ? `第 ${fishScore} 条！`
       : fishPhrases[Math.floor(Math.random() * fishPhrases.length)]);
     fishBadge.classList.remove('pulse');
     void fishBadge.offsetWidth;
     fishBadge.classList.add('pulse');
-    speech.say('catch');
+    if (!auto) speech.say('catch');
     updateFishBadge();
     if (fishScore % 5 === 0 && core) {
       void core.invoke<PetProfile>('record_care', { todayDay: localDayNumber(), action: 'fishingCatch' })
@@ -1523,6 +1529,7 @@ async function startBearScene(
       comboEnabled = payload.comboEnabled;
       hourlyChime = payload.hourlyChime;
       fishSound = payload.fishSound;
+      fishAuto = payload.fishAuto;
       if (!payload.bubbleEnabled) speech.hide();
       if (!comboEnabled) comboLayer.hidden = true;
       scheduleMotion();
@@ -1630,6 +1637,11 @@ async function startBearScene(
   updateIdleScene();
   window.setInterval(flushStats, 30_000);
   window.addEventListener('pagehide', flushStats);
+  window.setInterval(() => {
+    if (!fishAuto || document.hidden) return;
+    if (activeIdle?.kind !== 'fishing' || idleExit !== null) return;
+    catchFish(true);
+  }, 1_000);
   scheduleChime();
   if (launchFishing) startFishingNow();
 }
