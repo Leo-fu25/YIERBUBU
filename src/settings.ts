@@ -13,6 +13,9 @@ import {
   type RestReminderPreferences,
   type UpdateMode,
 } from './desktopApi';
+import { accessories, levelFor, unlockedLevel } from './levels';
+import { defaultTheme } from './themeDefaults';
+import type { PetProfile, ThemeColors } from './desktopApi';
 import { defaultKeyboardLayout, isKeyboardLayout } from './keyboard';
 
 const form = document.querySelector<HTMLFormElement>('#settings')!;
@@ -49,6 +52,23 @@ const restReminderOptions = document.querySelector<HTMLFieldSetElement>('#rest-r
 const restReminderMinutes = document.querySelector<HTMLInputElement>('#rest-reminder-minutes')!;
 const restReminderCondition = document.querySelector<HTMLSelectElement>('#rest-reminder-condition')!;
 const restReminderRule = document.querySelector<HTMLParagraphElement>('#rest-reminder-rule')!;
+const nicknameInput = document.querySelector<HTMLInputElement>('#nickname')!;
+const birthdayInput = document.querySelector<HTMLInputElement>('#birthday')!;
+const accessoryList = document.querySelector<HTMLDivElement>('#accessory-list')!;
+const accessoryLevel = document.querySelector<HTMLSpanElement>('#accessory-level')!;
+const themeReset = document.querySelector<HTMLButtonElement>('#theme-reset')!;
+const themeInputs: Record<keyof ThemeColors, HTMLInputElement> = {
+  yiFur: document.querySelector<HTMLInputElement>('#theme-yi-fur')!,
+  yiBlush: document.querySelector<HTMLInputElement>('#theme-yi-blush')!,
+  bubuFur: document.querySelector<HTMLInputElement>('#theme-bubu-fur')!,
+  bubuBlush: document.querySelector<HTMLInputElement>('#theme-bubu-blush')!,
+  yiKeycap: document.querySelector<HTMLInputElement>('#theme-yi-keycap')!,
+  bubuKeycap: document.querySelector<HTMLInputElement>('#theme-bubu-keycap')!,
+  yiBeam: document.querySelector<HTMLInputElement>('#theme-yi-beam')!,
+  bubuBeam: document.querySelector<HTMLInputElement>('#theme-bubu-beam')!,
+};
+let currentAccessory = 'none';
+let currentProfile: PetProfile | undefined;
 const linuxInputLabels: Record<LinuxInputStatus, string> = {
   running: 'X11 全局键鼠同步已就绪，可通过桌宠右键菜单暂停。',
   wayland: '当前为 Wayland 会话，仅响应桌宠窗口内的键鼠。要在其他应用输入时同步动作，请注销后在登录界面选择「Ubuntu on Xorg」。窗口置顶和位置恢复也可能受 Wayland 限制。',
@@ -166,11 +186,19 @@ function displayRestReminder(preferences: RestReminderPreferences): void {
   updateRestReminderOptions();
 }
 
-function displayPreferences(preferences: PetPreferences, overFullscreen?: boolean): void {
+function displayPreferences(preferences: PetPreferences, overFullscreen?: boolean, profile?: PetProfile): void {
   for (const { kind, input, output } of ranges) {
     input.value = String(preferences[kind]);
     displayPercentage(input, output);
   }
+  currentProfile = profile;
+  nicknameInput.value = preferences.nickname ?? '';
+  birthdayInput.value = preferences.birthday ?? '';
+  currentAccessory = preferences.accessory ?? 'none';
+  for (const [key, input] of Object.entries(themeInputs) as [keyof ThemeColors, HTMLInputElement][]) {
+    input.value = preferences.theme?.[key] ?? defaultTheme[key];
+  }
+  renderAccessories();
   deviceDirection.value = String(preferences.devicesFacePet);
   keyboardLayout.value = isKeyboardLayout(preferences.keyboardLayout)
     ? preferences.keyboardLayout : defaultKeyboardLayout;
@@ -212,10 +240,11 @@ async function loadSettings(): Promise<void> {
       macosInput,
       overFullscreen,
       linuxInput,
+      profile,
     } = await tauri.core.invoke<PetSettings>('get_pet_settings');
     appVersionLabel.textContent = `当前版本 ${formatVersion(appVersion)}`;
     currentGameMode = gameModeEnabled === true;
-    displayPreferences(preferences, overFullscreen);
+    displayPreferences(preferences, overFullscreen, profile);
     displayAutostart(autostart, autostartGameModeEnabled);
     displayMacosInput(macosInput);
     gameMode.hidden = gameModeEnabled === undefined;
@@ -302,6 +331,8 @@ function preferenceFor(input: EventTarget | null): PreferenceChange | undefined 
     return { kind: 'updateMode', value: updateModeSelect.value };
   }
   if (input === deviceDirection) return { kind: 'devicesFacePet', value: deviceDirection.value === 'true' };
+  if (input === nicknameInput) return { kind: 'nickname', value: nicknameInput.value };
+  if (input === birthdayInput) return { kind: 'birthday', value: birthdayInput.value };
   if (input === keyboardLayout && isKeyboardLayout(keyboardLayout.value)) {
     return { kind: 'keyboardLayout', value: keyboardLayout.value };
   }
@@ -315,6 +346,18 @@ function preferenceFor(input: EventTarget | null): PreferenceChange | undefined 
       return { kind: 'keyProjection', value: input.checked };
     case 'overFullscreen':
       return { kind: input.name, value: input.checked };
+    case 'bubbleEnabled':
+      return { kind: 'bubbleEnabled', value: input.checked };
+    case 'comboEnabled':
+      return { kind: 'comboEnabled', value: input.checked };
+    case 'hourlyChime':
+      return { kind: 'hourlyChime', value: input.checked };
+    case 'fishSound':
+      return { kind: 'fishSound', value: input.checked };
+    case 'fishAuto':
+      return { kind: 'fishAuto', value: input.checked };
+    case 'tone':
+      return { kind: 'tone', value: input.value };
   }
 }
 
@@ -430,5 +473,59 @@ void tauri?.window.getCurrentWindow().listen<PetPreferences>('pet-preferences', 
     input.checked = input.value === payload.character;
   }
 }).catch(console.error);
+
+function themeValue(): ThemeColors {
+  const value = {} as ThemeColors;
+  for (const [key, input] of Object.entries(themeInputs) as [keyof ThemeColors, HTMLInputElement][]) {
+    value[key] = input.value;
+  }
+  return value;
+}
+
+function renderAccessories(): void {
+  const profile = currentProfile;
+  const unlocked = profile ? unlockedLevel(profile.bestIntimacy ?? 0, profile.intimacy) : 1;
+  const level = levelFor(profile?.intimacy ?? 30);
+  accessoryLevel.textContent = `Lv.${level.level} ${level.name}`;
+  accessoryList.replaceChildren();
+  for (const item of accessories) {
+    const available = item.level <= unlocked;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'accessory-chip';
+    button.setAttribute('aria-pressed', String(currentAccessory === item.id));
+    button.disabled = !available;
+    const name = document.createElement('span');
+    name.className = 'acc-name';
+    name.textContent = item.name;
+    const requirement = document.createElement('span');
+    requirement.className = 'acc-req';
+    requirement.textContent = available
+      ? currentAccessory === item.id ? '佩戴中' : '可佩戴'
+      : `Lv.${item.level} 解锁`;
+    button.append(name, requirement);
+    button.addEventListener('click', () => {
+      if (!available) return;
+      currentAccessory = item.id;
+      renderAccessories();
+      saving = saving.then(async () => { await savePreference({ kind: 'accessory', value: item.id }); });
+    });
+    accessoryList.append(button);
+  }
+}
+
+for (const input of Object.values(themeInputs)) {
+  input.addEventListener('input', () => {
+    const value = themeValue();
+    saving = saving.then(async () => { await savePreference({ kind: 'theme', value }); });
+  });
+}
+
+themeReset.addEventListener('click', () => {
+  for (const [key, input] of Object.entries(themeInputs) as [keyof ThemeColors, HTMLInputElement][]) {
+    input.value = defaultTheme[key];
+  }
+  saving = saving.then(async () => { await savePreference({ kind: 'theme', value: { ...defaultTheme } }); });
+});
 
 void loadSettings();

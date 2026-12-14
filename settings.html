@@ -52,6 +52,46 @@
               <div class="range-limits" aria-hidden="true"><span>10%</span><span>100%</span></div>
             </div>
           </section>
+          <section aria-labelledby="companion-title">
+            <h2 id="companion-title">陪伴</h2>
+            <label class="text-row">称呼
+              <input type="text" id="nickname" name="nickname" maxlength="16" placeholder="怎么称呼你？" autocomplete="off" spellcheck="false">
+            </label>
+            <label class="text-row">生日
+              <input type="text" id="birthday" name="birthday" maxlength="5" placeholder="MM-DD" autocomplete="off" spellcheck="false">
+            </label>
+            <label class="switch-row">气泡台词<input type="checkbox" name="bubbleEnabled"></label>
+            <fieldset class="choice-row">
+              <legend>语气</legend>
+              <div class="choices">
+                <label><input type="radio" name="tone" value="default"><span>默认</span></label>
+                <label><input type="radio" name="tone" value="roast"><span>吐槽</span></label>
+                <label><input type="radio" name="tone" value="gentle"><span>温柔</span></label>
+                <label><input type="radio" name="tone" value="tsundere"><span>傲娇</span></label>
+              </div>
+            </fieldset>
+            <div class="card-head accessory-head">
+              <h2>配饰</h2>
+              <span id="accessory-level" class="companion-badge"></span>
+            </div>
+            <div id="accessory-list" class="accessory-list"></div>
+          </section>
+          <section aria-labelledby="theme-title">
+            <div class="card-head">
+              <h2 id="theme-title">配色</h2>
+              <button type="button" id="theme-reset" class="ghost-button">恢复默认</button>
+            </div>
+            <div class="theme-grid">
+              <label>一二毛色<input type="color" id="theme-yi-fur"></label>
+              <label>一二腮红<input type="color" id="theme-yi-blush"></label>
+              <label>布布毛色<input type="color" id="theme-bubu-fur"></label>
+              <label>布布腮红<input type="color" id="theme-bubu-blush"></label>
+              <label>一二键帽<input type="color" id="theme-yi-keycap"></label>
+              <label>布布键帽<input type="color" id="theme-bubu-keycap"></label>
+              <label>一二光柱<input type="color" id="theme-yi-beam"></label>
+              <label>布布光柱<input type="color" id="theme-bubu-beam"></label>
+            </div>
+          </section>
           <section aria-labelledby="window-title">
             <h2 id="window-title">窗口</h2>
             <label class="switch-row">始终置顶<input type="checkbox" name="alwaysOnTop"></label>
@@ -75,6 +115,10 @@
           <section aria-labelledby="interaction-title">
             <h2 id="interaction-title">交互</h2>
             <label class="switch-row">按键投影<input type="checkbox" name="keyProjection"></label>
+            <label class="switch-row">连击特效<input type="checkbox" name="comboEnabled"></label>
+            <label class="switch-row">整点提醒<input type="checkbox" name="hourlyChime"></label>
+            <label class="switch-row">摸鱼音效<input type="checkbox" name="fishSound"></label>
+            <label class="switch-row">自动敲击<input type="checkbox" name="fishAuto"></label>
             <label class="switch-row">
               键鼠方向
               <select id="device-direction">
