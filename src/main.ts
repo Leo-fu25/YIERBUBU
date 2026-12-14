@@ -9,7 +9,7 @@ import {
   type MouseButton, type MouseClickEffect, type MousePosition,
 } from './mouse';
 import {
-  drawBearScene, drawSceneChair, releaseInteractionLayers, scene,
+  applyAccessory, drawBearScene, drawSceneChair, releaseInteractionLayers, scene,
   type Character, type HeadHitArea, type HeadRubMotion, type PawMotion,
 } from './bearScene';
 import { drawFishingFrame, fishingEntryFrame, fishingFrameMs } from './fishing';
@@ -39,8 +39,10 @@ import {
   showKeyProjection, type CanvasKeyProjection,
 } from './keyProjection';
 import { defaultRestReminder, tauri, type PassThroughCursor, type PetPreferences, type PetSettings } from './desktopApi';
-import { Speech } from './speech';
+import { Speech, localDayNumber } from './speech';
 import { applyTheme } from './theme';
+import { levelFor } from './levels';
+import type { PetProfile } from './desktopApi';
 import {
   drawRestReminderButton, drawRestReminderTitle, positionRestReminderButton, restReminderButtonDelayMs,
   restReminderResponseMs, restReminderSceneOffset, restReminderTitleFrameMs,
@@ -317,6 +319,7 @@ async function startBearScene(
     keyboardLayout: initialLayout,
   };
   let character = syncCharacter();
+  let lastLevel = 1;
 
   function applySceneOpacity(): void {
     const percentage = passThroughHovered && exitStartedAt === null
@@ -404,6 +407,15 @@ async function startBearScene(
       speech.setBirthday(settings.preferences.birthday ?? '');
       speech.setTone(settings.preferences.tone ?? 'default');
       applyTheme(settings.preferences.theme);
+      applyAccessory(settings.preferences.accessory ?? 'none');
+      lastLevel = levelFor(settings.profile?.intimacy ?? 30).level;
+      speech.level = lastLevel;
+      void core.invoke<PetProfile>('touch_profile', { todayDay: localDayNumber() })
+        .then((profile) => {
+          lastLevel = levelFor(profile.intimacy).level;
+          speech.level = lastLevel;
+        })
+        .catch((error: unknown) => console.error('读取陪伴档案失败', error));
     } catch (error) {
       console.error('读取桌宠设置失败', error);
     }
@@ -1804,6 +1816,7 @@ async function startBearScene(
       speech.setBirthday(payload.birthday ?? '');
       speech.setTone(payload.tone ?? 'default');
       applyTheme(payload.theme);
+      applyAccessory(payload.accessory ?? 'none');
       if (payload.bubbleEnabled === false) speech.hide();
       scheduleMotion();
       if (workstation.devicesFacePet !== payload.devicesFacePet) {
