@@ -39,6 +39,8 @@ import {
   showKeyProjection, type CanvasKeyProjection,
 } from './keyProjection';
 import { defaultRestReminder, tauri, type PassThroughCursor, type PetPreferences, type PetSettings } from './desktopApi';
+import { Speech } from './speech';
+import { applyTheme } from './theme';
 import {
   drawRestReminderButton, drawRestReminderTitle, positionRestReminderButton, restReminderButtonDelayMs,
   restReminderResponseMs, restReminderSceneOffset, restReminderTitleFrameMs,
@@ -275,6 +277,7 @@ async function startBearScene(
 ): Promise<void> {
   const header = characters.closest('header')!;
   const stage = canvas.closest<HTMLDivElement>('.scene-stage')!;
+  const speech = new Speech(stage);
   const projectionControl = document.querySelector<HTMLInputElement>('#pet-key-projection')!;
   const layoutControl = document.querySelector<HTMLSelectElement>('#pet-keyboard-layout');
   const projectionLayer = document.querySelector<HTMLDivElement>('#key-projections')!;
@@ -396,6 +399,11 @@ async function startBearScene(
         Object.assign(mouse, mouseHomeFor(workstation.keyboardLayout));
       }
       setBaseOpacity(settings.preferences.opacity);
+      speech.nickname = settings.preferences.nickname ?? '';
+      speech.enabled = settings.preferences.bubbleEnabled !== false;
+      speech.setBirthday(settings.preferences.birthday ?? '');
+      speech.setTone(settings.preferences.tone ?? 'default');
+      applyTheme(settings.preferences.theme);
     } catch (error) {
       console.error('读取桌宠设置失败', error);
     }
@@ -706,6 +714,7 @@ async function startBearScene(
     clearMouseClickEffects();
     updateSceneLabel();
     status.textContent = restReminder?.phase === 'rubbing' ? restReminderAnnouncement : `${character}${idleDescriptions[kind]}`;
+    if (kind === 'fishing' || kind === 'phone' || kind === 'sleep') speech.say(kind);
   }
 
   function beginIdleExit(now: number, queueSleep = false, keepManual = true): void {
@@ -991,6 +1000,7 @@ async function startBearScene(
     entranceStartedAt = null;
     lastActivityAt = now;
     updateSceneLabel();
+    speech.greet();
   }
 
   function updateCharacterSwitch(now: number): void {
@@ -999,6 +1009,7 @@ async function startBearScene(
     if (characterSwitch && now - characterSwitch.startedAt >= characterSwitchMs) {
       character = characterSwitch.to;
       characterSwitch = null;
+      speech.say('switch');
       updateSceneLabel();
       status.textContent = `已选择${character}`;
     }
@@ -1079,6 +1090,7 @@ async function startBearScene(
     if (!force && isManualInteractionActive()) return;
     pendingSleep = false;
     if (activeIdle !== null) {
+      speech.say('wake');
       beginIdleExit(now, false, false);
       scheduleIdleTick(now);
       scheduleMotion();
@@ -1367,7 +1379,10 @@ async function startBearScene(
     if (now - typingStartedAt <= sweatDelayMs) return;
 
     if (sweat) sweat.lastPressAt = now;
-    else sweat = { startedAt: now, lastPressAt: now };
+    else {
+      sweat = { startedAt: now, lastPressAt: now };
+      speech.say('typing');
+    }
   }
 
   function hold(source: string, key: KeyPlacement, fromKeyboard = false): void {
@@ -1675,6 +1690,7 @@ async function startBearScene(
         canvas.classList.remove('head-rub-hover');
         canvas.classList.add('head-rubbing');
         status.textContent = `正在捏${character}的脸`;
+        speech.say('cheekPinch');
         updateSceneLabel();
         scheduleMotion();
       } else if (event.isPrimary && event.pointerType === 'mouse' && isOnHead(point)) {
@@ -1687,6 +1703,7 @@ async function startBearScene(
         canvas.classList.remove('head-rub-hover');
         canvas.classList.add('head-rubbing');
         status.textContent = `正在揉${character}的头`;
+        speech.say('headRub');
         scheduleMotion();
       } else if (event.isPrimary) {
         resetMouseButtons();
@@ -1782,6 +1799,13 @@ async function startBearScene(
     });
     void petWindow.listen<PetPreferences>('pet-preferences', ({ payload }) => {
       setBaseOpacity(payload.opacity);
+      speech.nickname = payload.nickname ?? '';
+      speech.enabled = payload.bubbleEnabled !== false;
+      speech.setBirthday(payload.birthday ?? '');
+      speech.setTone(payload.tone ?? 'default');
+      applyTheme(payload.theme);
+      if (payload.bubbleEnabled === false) speech.hide();
+      scheduleMotion();
       if (workstation.devicesFacePet !== payload.devicesFacePet) {
         workstation.devicesFacePet = payload.devicesFacePet;
         const home = mouseHomeFor(workstation.keyboardLayout);
@@ -1860,6 +1884,7 @@ async function startBearScene(
       clearKeyProjections();
       clearMouseClickEffects();
       exitStartedAt = performance.now();
+      speech.say('quit', { force: true, durationMs: 2_400 });
       clearRestTimer();
       syncPassThroughHover();
       updateSceneLabel();
