@@ -16,7 +16,8 @@ import {
 import { accessories, levelFor, unlockedLevel } from './levels';
 import { defaultTheme } from './themeDefaults';
 import { changelog, currentVersion } from './changelog';
-import type { PetProfile, ThemeColors } from './desktopApi';
+import { localDayNumber } from './speech';
+import type { PetProfile, PetStats, ThemeColors } from './desktopApi';
 import { defaultKeyboardLayout, isKeyboardLayout } from './keyboard';
 
 const form = document.querySelector<HTMLFormElement>('#settings')!;
@@ -56,6 +57,7 @@ const restReminderRule = document.querySelector<HTMLParagraphElement>('#rest-rem
 const nicknameInput = document.querySelector<HTMLInputElement>('#nickname')!;
 const birthdayInput = document.querySelector<HTMLInputElement>('#birthday')!;
 const accessoryList = document.querySelector<HTMLDivElement>('#accessory-list')!;
+const companionSummary = document.querySelector<HTMLDivElement>('#companion-summary')!;
 const accessoryLevel = document.querySelector<HTMLSpanElement>('#accessory-level')!;
 const themeReset = document.querySelector<HTMLButtonElement>('#theme-reset')!;
 const themeInputs: Record<keyof ThemeColors, HTMLInputElement> = {
@@ -242,10 +244,12 @@ async function loadSettings(): Promise<void> {
       overFullscreen,
       linuxInput,
       profile,
+      stats,
     } = await tauri.core.invoke<PetSettings>('get_pet_settings');
     appVersionLabel.textContent = `当前版本 ${formatVersion(appVersion)}`;
     currentGameMode = gameModeEnabled === true;
     displayPreferences(preferences, overFullscreen, profile);
+    renderCompanion(profile, stats);
     displayAutostart(autostart, autostartGameModeEnabled);
     displayMacosInput(macosInput);
     gameMode.hidden = gameModeEnabled === undefined;
@@ -544,5 +548,74 @@ changelogEl.innerHTML = changelog.map((release) => `
         <ul>${section.items.map((item) => `<li>${item}</li>`).join('')}</ul>
       </section>`).join('')}
   </article>`).join('');
+
+
+function dayLabel(day: number): string {
+  const date = new Date(day * 86_400_000);
+  return `${date.getUTCMonth() + 1}月${date.getUTCDate()}日`;
+}
+
+function formatDuration(ms: number): string {
+  if (ms < 60_000) return `${Math.round(ms / 1000)} 秒`;
+  const minutes = Math.round(ms / 60_000);
+  if (minutes < 60) return `${minutes} 分钟`;
+  return `${(minutes / 60).toFixed(1)} 小时`;
+}
+
+interface TitleRule { name: string; kind: 'keys' | 'headRubs' | 'feeds' | 'fishingMs' | 'intimacy'; target: number; action: string; format: (n: number) => string; }
+const titleRules: TitleRule[] = [
+  { name: '第一杯奶茶', kind: 'feeds', target: 1, action: '投喂', format: (n) => `${n} 次` },
+  { name: '摸头学徒', kind: 'headRubs', target: 10, action: '摸头', format: (n) => `${n} 次` },
+  { name: '键盘新手', kind: 'keys', target: 100, action: '敲键', format: (n) => `${n} 次` },
+  { name: '摸鱼新手', kind: 'fishingMs', target: 60, action: '摸鱼', format: (n) => formatDuration(n * 1000) },
+  { name: '亲近', kind: 'intimacy', target: 50, action: '提升亲密度', format: (n) => `${n} 点` },
+  { name: '头号粉丝', kind: 'headRubs', target: 100, action: '摸头', format: (n) => `${n} 次` },
+  { name: '投喂小能手', kind: 'feeds', target: 10, action: '投喂', format: (n) => `${n} 次` },
+  { name: '摸鱼熟练工', kind: 'fishingMs', target: 600, action: '摸鱼', format: (n) => formatDuration(n * 1000) },
+  { name: '键帽常客', kind: 'keys', target: 1000, action: '敲键', format: (n) => `${n} 次` },
+  { name: '要好', kind: 'intimacy', target: 70, action: '提升亲密度', format: (n) => `${n} 点` },
+  { name: '投喂达人', kind: 'feeds', target: 30, action: '投喂', format: (n) => `${n} 次` },
+  { name: '摸头大师', kind: 'headRubs', target: 500, action: '摸头', format: (n) => `${n} 次` },
+  { name: '摸鱼王', kind: 'fishingMs', target: 3600, action: '摸鱼', format: (n) => formatDuration(n * 1000) },
+  { name: '卷王', kind: 'keys', target: 10_000, action: '敲键', format: (n) => `${n} 次` },
+  { name: '形影不离', kind: 'intimacy', target: 90, action: '提升亲密度', format: (n) => `${n} 点` },
+];
+
+function renderCompanion(profile?: PetProfile, stats?: PetStats): void {
+  if (!profile) { companionSummary.hidden = true; return; }
+  companionSummary.hidden = false;
+  const today = stats?.today ?? { keys: 0, headRubs: 0, cheekPinches: 0, boops: 0, feeds: 0, fishingSessions: 0, fishingMs: 0, fishCaught: 0 };
+  const total = stats?.total ?? today;
+  const intimacy = Math.max(0, Math.min(100, profile.intimacy));
+  const level = levelFor(intimacy);
+  const mood = intimacy < 30 ? '低落' : intimacy >= 70 ? '开心' : '一般';
+  const first = profile.firstSeenDay != null ? dayLabel(profile.firstSeenDay) : '未知';
+  const span = profile.firstSeenDay != null ? Math.max(1, localDayNumber() - profile.firstSeenDay + 1) : 1;
+  const wishLabels = { headRubs: ['摸摸头', 5, '次'], feed: ['投喂', 1, '次'], fishing: ['摸鱼', 60, '秒'], keys: ['敲键', 300, '次'] } as const;
+  const wish = profile.wishKind ? wishLabels[profile.wishKind] : null;
+  const wishValue = wish ? (profile.wishDone ? wish[1] : Math.min(wish[1], profile.wishKind === 'fishing' ? Math.round(today.fishingMs / 1000) : profile.wishKind === 'headRubs' ? today.headRubs : profile.wishKind === 'feed' ? today.feeds : today.keys)) : 0;
+  const valueOf = (r: TitleRule) => r.kind === 'keys' ? total.keys : r.kind === 'headRubs' ? total.headRubs : r.kind === 'feeds' ? total.feeds : r.kind === 'fishingMs' ? Math.round(total.fishingMs / 1000) : intimacy;
+  let current = '初次见面'; let currentRatio = 0; let nextRule: TitleRule | undefined; let nextRatio = -1;
+  for (const rule of titleRules) {
+    const ratio = valueOf(rule) / rule.target;
+    if (ratio >= 1) { if (ratio > currentRatio) { currentRatio = ratio; current = rule.name; } }
+    else if (ratio > nextRatio) { nextRatio = ratio; nextRule = rule; }
+  }
+  const nextHint = nextRule ? `再${nextRule.action} ${nextRule.format(Math.max(1, Math.ceil(nextRule.target - valueOf(nextRule))))} → 「${nextRule.name}」` : '已解锁全部称号';
+  companionSummary.innerHTML = `
+    <div class="companion-hero">
+      <div class="companion-hero-top"><span>Lv.${level.level} ${level.name} · 亲密度 <strong>${intimacy}</strong>/100</span><span class="companion-mood">心情：${mood}</span></div>
+      <div class="companion-bar"><i style="width:${intimacy}%"></i></div>
+      <div class="companion-meta">初识 ${first} · 陪伴第 ${span} 天 · 连续陪伴 ${profile.checkinStreak} 天（最佳 ${profile.bestStreak} 天）<br>连续投喂 ${profile.feedStreak} 天 · 累计投喂 ${profile.totalFeeds} 次</div>
+    </div>
+    ${wish ? `<div class="companion-card"><div class="companion-card-head"><span>今日愿望</span><span class="companion-badge${profile.wishDone ? ' done' : ''}">${profile.wishDone ? '已达成' : '进行中'}</span></div><div class="companion-wish-label">${wish[0]} ${wish[1]} ${wish[2]}</div><div class="companion-bar wish"><i style="width:${Math.round((wishValue / wish[1]) * 100)}%"></i></div><div class="companion-hint">${wishValue}/${wish[1]} · 完成 +5 亲密度</div></div>` : ''}
+    <div class="companion-stats-grid">
+      <div><span>敲键</span><strong>${today.keys}</strong></div>
+      <div><span>摸头</span><strong>${today.headRubs}</strong></div>
+      <div><span>投喂</span><strong>${today.feeds}</strong></div>
+      <div><span>摸鱼</span><strong>${formatDuration(today.fishingMs)}</strong></div>
+    </div>
+    <div class="companion-title-row"><span class="title-badge">🏅 ${current}</span><span class="title-next">${nextHint}</span></div>`;
+}
 
 void loadSettings();
