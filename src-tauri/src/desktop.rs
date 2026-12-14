@@ -1979,6 +1979,7 @@ pub enum MenuAction {
     Settings,
     SwitchCharacter,
     Interact(PetInteraction),
+    StartFishing,
     Hide,
     Show,
     Pause,
@@ -2041,6 +2042,14 @@ pub fn run_menu_action(app: &AppHandle, action: MenuAction) -> Result<(), String
             MenuAction::SwitchCharacter => unreachable!(),
             MenuAction::Interact(interaction) => {
                 window.emit("pet-interact", interaction)?;
+            }
+            MenuAction::StartFishing => {
+                if !desktop.visible.load(Ordering::Relaxed) {
+                    set_visible(&window, &desktop, true)?;
+                } else {
+                    window.show()?;
+                }
+                window.emit("pet-start-fishing", ())?;
             }
             MenuAction::Hide | MenuAction::Show => {
                 set_visible(&window, &desktop, matches!(action, MenuAction::Show))?;

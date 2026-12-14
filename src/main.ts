@@ -2021,6 +2021,17 @@ async function startBearScene(
         }
       }
     });
+    void petWindow.listen('pet-start-fishing', () => {
+      if (exitStartedAt !== null || characterSwitch) return;
+      const now = performance.now();
+      endEntrance(now);
+      finishRestReminder(now);
+      wakeFromIdle(true);
+      lastActivityAt = now;
+      startIdle('fishing', now, true);
+      render();
+      scheduleMotion();
+    });
     void petWindow.listen<string>('pet-interact', ({ payload }) => {
       if (payload === 'tea' || payload === 'boba') feedPet(payload);
       else if (payload === 'noodle' || payload === 'drumstick') feedPet('tea');
