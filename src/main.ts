@@ -280,6 +280,14 @@ async function startBearScene(
   const header = characters.closest('header')!;
   const stage = canvas.closest<HTMLDivElement>('.scene-stage')!;
   const speech = new Speech(stage);
+  const comboLayer = document.createElement('div');
+  comboLayer.className = 'combo-layer';
+  comboLayer.hidden = true;
+  stage.append(comboLayer);
+  const heartLayer = document.createElement('div');
+  heartLayer.className = 'heart-layer';
+  heartLayer.setAttribute('aria-hidden', 'true');
+  stage.append(heartLayer);
   const projectionControl = document.querySelector<HTMLInputElement>('#pet-key-projection')!;
   const layoutControl = document.querySelector<HTMLSelectElement>('#pet-keyboard-layout');
   const projectionLayer = document.querySelector<HTMLDivElement>('#key-projections')!;
@@ -320,6 +328,17 @@ async function startBearScene(
   };
   let character = syncCharacter();
   let lastLevel = 1;
+  let comboEnabled = true;
+  let comboCount = 0;
+  let lastComboAt = -Infinity;
+  let comboHideTimer: number | undefined;
+  let hourlyChime = true;
+  let chimeTimer: number | undefined;
+  let petProfile: PetProfile | null = null;
+  const zeroCounters = () => ({ keys: 0, headRubs: 0, cheekPinches: 0, boops: 0, feeds: 0, fishingSessions: 0, fishingMs: 0, fishCaught: 0 });
+  let todayStatsBase = zeroCounters();
+  const statsDelta = zeroCounters();
+  let wishChecking = false;
 
   function applySceneOpacity(): void {
     const percentage = passThroughHovered && exitStartedAt === null
@@ -408,12 +427,16 @@ async function startBearScene(
       speech.setTone(settings.preferences.tone ?? 'default');
       applyTheme(settings.preferences.theme);
       applyAccessory(settings.preferences.accessory ?? 'none');
+      comboEnabled = settings.preferences.comboEnabled !== false;
+      hourlyChime = settings.preferences.hourlyChime !== false;
+      petProfile = settings.profile ?? null;
+      todayStatsBase = settings.stats?.today ? { ...settings.stats.today } : zeroCounters();
       lastLevel = levelFor(settings.profile?.intimacy ?? 30).level;
       speech.level = lastLevel;
       void core.invoke<PetProfile>('touch_profile', { todayDay: localDayNumber() })
         .then((profile) => {
-          lastLevel = levelFor(profile.intimacy).level;
-          speech.level = lastLevel;
+          applyProfile(profile);
+          scheduleChime();
         })
         .catch((error: unknown) => console.error('读取陪伴档案失败', error));
     } catch (error) {
@@ -714,6 +737,106 @@ async function startBearScene(
 
   function nextIdleWaitMs(now: number): number {
     return Math.min(lastActivityAt + idleDelayMs, nextShortIdleAt()) - now;
+  }
+
+  function applyProfile(profile: PetProfile): void {
+    petProfile = profile;
+    speech.setProfile(profile, profile.lastSeenDay);
+    speech.mood = profile.intimacy < 30 ? 'low' : profile.intimacy >= 70 ? 'high' : 'normal';
+    const level = levelFor(profile.intimacy);
+    speech.level = level.level;
+    if (level.level > lastLevel) {
+      lastLevel = level.level;
+      for (let i = 0; i < 6; i += 1) window.setTimeout(spawnHeart, i * 80);
+      speech.say('levelUp', { force: true });
+    } else {
+      lastLevel = Math.max(lastLevel, level.level);
+    }
+  }
+
+  function spawnHeart(): void {
+    if (reducedMotion.matches || heartLayer.childElementCount >= 12) return;
+    const heart = document.createElement('span');
+    heart.className = 'heart-particle';
+    heart.textContent = Math.random() < 0.5 ? '♥' : '❤';
+    heart.style.left = `${50 + (Math.random() - 0.5) * 12}%`;
+    heart.style.top = `${28 + (Math.random() - 0.5) * 6}%`;
+    heart.style.setProperty('--drift', `${(Math.random() - 0.5) * 26}px`);
+    heartLayer.append(heart);
+    window.setTimeout(() => heart.remove(), 1_200);
+  }
+
+  function bumpCombo(now: number): void {
+    if (!comboEnabled) return;
+    if (now - lastComboAt > 700) comboCount = 0;
+    comboCount += 1;
+    lastComboAt = now;
+    if (comboCount < 3) return;
+    comboLayer.textContent = `${comboCount} 连击`;
+    comboLayer.dataset.tier = comboCount >= 50 ? '3' : comboCount >= 25 ? '2' : comboCount >= 10 ? '1' : '0';
+    comboLayer.hidden = false;
+    comboLayer.classList.remove('pulse');
+    void comboLayer.offsetWidth;
+    comboLayer.classList.add('pulse');
+    window.clearTimeout(comboHideTimer);
+    comboHideTimer = window.setTimeout(() => { comboLayer.hidden = true; }, 1_200);
+  }
+
+  function maybeCompleteWish(): void {
+    if (!tauri || wishChecking || !petProfile || petProfile.wishDone || !petProfile.wishKind) return;
+    if (petProfile.wishDay !== localDayNumber()) return;
+    const today = {
+      keys: todayStatsBase.keys + statsDelta.keys,
+      headRubs: todayStatsBase.headRubs + statsDelta.headRubs,
+      feeds: todayStatsBase.feeds + statsDelta.feeds,
+      fishingMs: todayStatsBase.fishingMs + statsDelta.fishingMs,
+    };
+    const kind = petProfile.wishKind;
+    const progress = kind === 'fishing' ? today.fishingMs : kind === 'feed' ? today.feeds : kind === 'headRubs' ? today.headRubs : today.keys;
+    const target = kind === 'fishing' ? 60_000 : kind === 'feed' ? 1 : kind === 'headRubs' ? 5 : 300;
+    if (progress < target) return;
+    wishChecking = true;
+    void tauri.core.invoke<PetProfile>('complete_wish', { todayDay: localDayNumber() })
+      .then((profile) => { applyProfile(profile); speech.say('wish', { force: true }); })
+      .catch((error: unknown) => console.error('完成愿望失败', error))
+      .finally(() => { wishChecking = false; });
+  }
+
+  function flushStats(): void {
+    if (!tauri) return;
+    const delta = { ...statsDelta };
+    if (Object.values(delta).every((value) => value === 0)) return;
+    for (const key of Object.keys(statsDelta) as (keyof typeof statsDelta)[]) statsDelta[key] = 0;
+    void tauri.core.invoke('record_stats', { todayDay: localDayNumber(), delta })
+      .then(() => {
+        for (const key of Object.keys(delta) as (keyof typeof statsDelta)[]) todayStatsBase[key] += delta[key];
+        maybeCompleteWish();
+      })
+      .catch((error: unknown) => {
+        for (const key of Object.keys(delta) as (keyof typeof statsDelta)[]) statsDelta[key] += delta[key];
+        console.error('提交互动统计失败', error);
+      });
+  }
+
+  function scheduleChime(): void {
+    window.clearTimeout(chimeTimer);
+    const now = new Date();
+    const next = new Date(now);
+    next.setHours(now.getHours() + 1, 0, 0, 150);
+    chimeTimer = window.setTimeout(() => {
+      const hour = new Date().getHours();
+      if (hourlyChime && !isHidden() && hour >= 9 && hour <= 22) speech.say('chime', { force: true });
+      scheduleChime();
+    }, Math.max(1_000, next.getTime() - now.getTime()));
+  }
+
+  function feedPet(kind: 'tea' | 'boba'): void {
+    if (!tauri || exitStartedAt !== null) return;
+    statsDelta.feeds += 1;
+    speech.say('feed', { force: true });
+    void tauri.core.invoke<PetProfile>('feed_pet', { todayDay: localDayNumber(), kind })
+      .then((profile) => { applyProfile(profile); maybeCompleteWish(); })
+      .catch((error: unknown) => console.error('投喂失败', error));
   }
 
   function startIdle(kind: IdleKind, now: number, manual = false): void {
@@ -1386,6 +1509,9 @@ async function startBearScene(
 
   function recordKeyPress(): void {
     const now = performance.now();
+    bumpCombo(now);
+    statsDelta.keys += 1;
+    if (statsDelta.keys % 25 === 0) maybeCompleteWish();
     if (now - lastKeyPressAt > rapidKeyGapMs) typingStartedAt = now;
     lastKeyPressAt = now;
     if (now - typingStartedAt <= sweatDelayMs) return;
@@ -1703,6 +1829,8 @@ async function startBearScene(
         canvas.classList.add('head-rubbing');
         status.textContent = `正在捏${character}的脸`;
         speech.say('cheekPinch');
+        statsDelta.cheekPinches += 1;
+        spawnHeart();
         updateSceneLabel();
         scheduleMotion();
       } else if (event.isPrimary && event.pointerType === 'mouse' && isOnHead(point)) {
@@ -1716,6 +1844,13 @@ async function startBearScene(
         canvas.classList.add('head-rubbing');
         status.textContent = `正在揉${character}的头`;
         speech.say('headRub');
+        statsDelta.headRubs += 1;
+        spawnHeart();
+        if (tauri) {
+          void tauri.core.invoke<PetProfile>('record_care', { todayDay: localDayNumber(), action: 'headRub' })
+            .then((profile) => { applyProfile(profile); maybeCompleteWish(); })
+            .catch((error: unknown) => console.error('记录互动失败', error));
+        }
         scheduleMotion();
       } else if (event.isPrimary) {
         resetMouseButtons();
@@ -1817,6 +1952,9 @@ async function startBearScene(
       speech.setTone(payload.tone ?? 'default');
       applyTheme(payload.theme);
       applyAccessory(payload.accessory ?? 'none');
+      comboEnabled = payload.comboEnabled !== false;
+      hourlyChime = payload.hourlyChime !== false;
+      if (!comboEnabled) comboLayer.hidden = true;
       if (payload.bubbleEnabled === false) speech.hide();
       scheduleMotion();
       if (workstation.devicesFacePet !== payload.devicesFacePet) {
@@ -1884,6 +2022,8 @@ async function startBearScene(
       }
     });
     void petWindow.listen<string>('pet-interact', ({ payload }) => {
+      if (payload === 'tea' || payload === 'boba') feedPet(payload);
+      else if (payload === 'noodle' || payload === 'drumstick') feedPet('tea');
       if (isShortIdle(payload)) triggerInteraction(payload);
     });
     void petWindow.listen('pet-exit', () => {
@@ -1960,6 +2100,8 @@ async function startBearScene(
   new ResizeObserver(resizeCanvas).observe(canvas);
   window.addEventListener('resize', resizeCanvas);
   restartRestTimer(performance.now());
+  window.setInterval(flushStats, 30_000);
+  window.addEventListener('pagehide', flushStats);
   updateSceneLabel();
   resizeCanvas();
   if (entranceStartedAt !== null) scheduleMotion();
