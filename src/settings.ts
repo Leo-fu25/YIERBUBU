@@ -15,6 +15,7 @@ import {
 } from './desktopApi';
 import { accessories, levelFor, unlockedLevel } from './levels';
 import { defaultTheme } from './themeDefaults';
+import { changelog, currentVersion } from './changelog';
 import type { PetProfile, ThemeColors } from './desktopApi';
 import { defaultKeyboardLayout, isKeyboardLayout } from './keyboard';
 
@@ -527,5 +528,21 @@ themeReset.addEventListener('click', () => {
   }
   saving = saving.then(async () => { await savePreference({ kind: 'theme', value: { ...defaultTheme } }); });
 });
+
+const changelogEl = document.querySelector<HTMLDivElement>('#changelog')!;
+changelogEl.innerHTML = changelog.map((release) => `
+  <article class="release-card${release.version === currentVersion ? ' current' : ''}">
+    <header class="release-head">
+      <span class="release-version">v${release.version}</span>
+      ${release.version === currentVersion ? '<span class="release-current">当前版本</span>' : ''}
+      <span class="release-date">${release.date}</span>
+    </header>
+    <p class="release-summary">${release.summary}</p>
+    ${release.sections.map((section) => `
+      <section class="release-section">
+        <h3>${section.title}</h3>
+        <ul>${section.items.map((item) => `<li>${item}</li>`).join('')}</ul>
+      </section>`).join('')}
+  </article>`).join('');
 
 void loadSettings();
