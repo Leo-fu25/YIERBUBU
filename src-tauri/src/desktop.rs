@@ -100,7 +100,7 @@ impl Default for RestReminder {
     }
 }
 
-#[derive(Clone, Copy, Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(default, rename_all = "camelCase")]
 struct Preferences {
     character: Character,
@@ -112,6 +112,45 @@ struct Preferences {
     keyboard_layout: KeyboardLayout,
     update_mode: UpdateMode,
     rest_reminder: RestReminder,
+    nickname: String,
+    bubble_enabled: bool,
+    birthday: String,
+    theme: Theme,
+    combo_enabled: bool,
+    hourly_chime: bool,
+    accessory: String,
+    fish_sound: bool,
+    fish_auto: bool,
+    tone: String,
+}
+
+/// 自定义配色：毛色/腮红/键帽/投影光柱，其余颜色由主色派生。
+#[derive(Clone, Deserialize, PartialEq, Serialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Theme {
+    yi_fur: String,
+    yi_blush: String,
+    bubu_fur: String,
+    bubu_blush: String,
+    yi_keycap: String,
+    bubu_keycap: String,
+    yi_beam: String,
+    bubu_beam: String,
+}
+
+impl Default for Theme {
+    fn default() -> Self {
+        Self {
+            yi_fur: "#fffefd".into(),
+            yi_blush: "#ffc2bb".into(),
+            bubu_fur: "#e4ad92".into(),
+            bubu_blush: "#feca8c".into(),
+            yi_keycap: "#fffdf6".into(),
+            bubu_keycap: "#eeeeee".into(),
+            yi_beam: "#efb1c0".into(),
+            bubu_beam: "#ffffff".into(),
+        }
+    }
 }
 
 impl Default for Preferences {
@@ -126,11 +165,21 @@ impl Default for Preferences {
             keyboard_layout: KeyboardLayout::default(),
             update_mode: UpdateMode::Manual,
             rest_reminder: RestReminder::default(),
+            nickname: String::new(),
+            bubble_enabled: true,
+            birthday: String::new(),
+            theme: Theme::default(),
+            combo_enabled: true,
+            hourly_chime: true,
+            accessory: "none".into(),
+            fish_sound: true,
+            fish_auto: false,
+            tone: "default".into(),
         }
     }
 }
 
-#[derive(Clone, Copy, Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(tag = "kind", content = "value", rename_all = "camelCase")]
 pub enum PreferenceChange {
     Character(Character),
@@ -142,6 +191,16 @@ pub enum PreferenceChange {
     KeyboardLayout(KeyboardLayout),
     UpdateMode(UpdateMode),
     RestReminder(RestReminder),
+    Nickname(String),
+    BubbleEnabled(bool),
+    Birthday(String),
+    Theme(Theme),
+    ComboEnabled(bool),
+    HourlyChime(bool),
+    Accessory(String),
+    FishSound(bool),
+    FishAuto(bool),
+    Tone(String),
     #[cfg(target_os = "macos")]
     OverFullscreen(bool),
 }
@@ -156,11 +215,129 @@ struct Position {
     scale: Option<f64>,
 }
 
+/// 每日小愿望类型。
+#[derive(Clone, Copy, Deserialize, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum WishKind {
+    HeadRubs,
+    Feed,
+    Fishing,
+    Keys,
+}
+
+fn wish_for_day(day: u32) -> WishKind {
+    match day % 4 {
+        0 => WishKind::HeadRubs,
+        1 => WishKind::Feed,
+        2 => WishKind::Fishing,
+        _ => WishKind::Keys,
+    }
+}
+
+#[derive(Clone, Copy, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum FeedKind {
+    Tea,
+    Boba,
+}
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum CareAction {
+    HeadRub,
+    CheekPinch,
+    Boop,
+    FishingCatch,
+}
+
+/// 陪伴记忆档案。日序为本地日历日（自 epoch 起的天数），由前端计算，Rust 只做整数比较。
+#[derive(Clone, Copy, Default, Deserialize, PartialEq, Serialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Profile {
+    first_seen_day: Option<u32>,
+    last_seen_day: Option<u32>,
+    days_used: u32,
+    #[serde(default = "default_intimacy")]
+    intimacy: u32,
+    last_fed_day: Option<u32>,
+    feed_streak: u32,
+    feeds_today: u32,
+    total_feeds: u32,
+    care_day: Option<u32>,
+    rub_points_today: u32,
+    fish_points_today: u32,
+    checkin_streak: u32,
+    best_streak: u32,
+    #[serde(default)]
+    best_intimacy: u32,
+    wish_day: Option<u32>,
+    wish_kind: Option<WishKind>,
+    wish_done: bool,
+}
+
+fn default_intimacy() -> u32 {
+    30
+}
+
+impl Profile {
+    /// 跨天时重置"今日"计数，并为新一天安排愿望。
+    fn roll_day(&mut self, today: u32) {
+        if self.care_day != Some(today) {
+            self.care_day = Some(today);
+            self.feeds_today = 0;
+            self.rub_points_today = 0;
+            self.fish_points_today = 0;
+        }
+        if self.wish_day != Some(today) {
+            self.wish_day = Some(today);
+            self.wish_kind = Some(wish_for_day(today));
+            self.wish_done = false;
+        }
+    }
+}
+
+/// 可累加的互动计数。
+#[derive(Clone, Copy, Default, Deserialize, PartialEq, Serialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Counters {
+    keys: u64,
+    head_rubs: u64,
+    cheek_pinches: u64,
+    boops: u64,
+    feeds: u64,
+    fishing_sessions: u64,
+    fishing_ms: u64,
+    fish_caught: u64,
+}
+
+impl Counters {
+    fn add(&mut self, other: Counters) {
+        self.keys = self.keys.saturating_add(other.keys);
+        self.head_rubs = self.head_rubs.saturating_add(other.head_rubs);
+        self.cheek_pinches = self.cheek_pinches.saturating_add(other.cheek_pinches);
+        self.boops = self.boops.saturating_add(other.boops);
+        self.feeds = self.feeds.saturating_add(other.feeds);
+        self.fishing_sessions = self.fishing_sessions.saturating_add(other.fishing_sessions);
+        self.fishing_ms = self.fishing_ms.saturating_add(other.fishing_ms);
+        self.fish_caught = self.fish_caught.saturating_add(other.fish_caught);
+    }
+}
+
+#[derive(Clone, Copy, Default, Deserialize, PartialEq, Serialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Stats {
+    day: Option<u32>,
+    today: Counters,
+    total: Counters,
+}
+
 #[derive(Default, Deserialize, Serialize)]
 #[serde(default)]
 struct SavedSettings {
     preferences: Preferences,
     position: Option<Position>,
+    profile: Profile,
+    stats: Stats,
     click_through: bool,
     ignored_update_version: Option<String>,
     #[cfg(target_os = "macos")]
@@ -381,6 +558,8 @@ pub struct PetSettings {
     preferences: Preferences,
     input_enabled: bool,
     autostart: bool,
+    profile: Profile,
+    stats: Stats,
     #[cfg(windows)]
     autostart_game_mode: bool,
     #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
@@ -412,9 +591,19 @@ pub fn get_pet_settings(app: AppHandle, desktop: State<'_, Desktop>) -> PetSetti
     };
     #[cfg(target_os = "macos")]
     let over_fullscreen = desktop.file.lock().unwrap().saved.macos_over_fullscreen;
+    let (preferences, profile, stats) = {
+        let file = desktop.file.lock().unwrap();
+        (
+            file.saved.preferences.clone(),
+            file.saved.profile,
+            file.saved.stats,
+        )
+    };
     PetSettings {
         app_version: app.package_info().version.to_string(),
-        preferences: desktop.file.lock().unwrap().saved.preferences,
+        preferences,
+        profile,
+        stats,
         input_enabled: desktop.input_enabled(),
         #[cfg(windows)]
         autostart: autostart_state.enabled,
@@ -438,6 +627,188 @@ pub fn get_pet_settings(app: AppHandle, desktop: State<'_, Desktop>) -> PetSetti
             .map(|input| input.status())
             .unwrap_or(crate::pet_input::linux::InputStatus::Unavailable),
     }
+}
+
+#[tauri::command]
+pub fn touch_profile(desktop: State<'_, Desktop>, today_day: u32) -> Result<Profile, String> {
+    let mut file = desktop.file.lock().unwrap();
+    let current = file.saved.profile;
+    let mut next = current;
+    match next.first_seen_day {
+        None => {
+            next.first_seen_day = Some(today_day);
+            next.last_seen_day = Some(today_day);
+            next.days_used = 1;
+            next.intimacy = 30;
+            next.checkin_streak = 1;
+            next.best_streak = 1;
+            next.roll_day(today_day);
+        }
+        Some(_) => {
+            let last = next.last_seen_day.unwrap_or(today_day);
+            if today_day < last {
+                // 系统时间回拨：不新增天数、不扣亲密度。
+                return Ok(current);
+            }
+            if today_day > last {
+                next.days_used = next.days_used.max(1).saturating_add(1);
+                let missed = today_day - last - 1;
+                if missed >= 2 {
+                    next.intimacy = next.intimacy.saturating_sub(5 * missed.min(20));
+                }
+                next.checkin_streak = if last.saturating_add(1) == today_day && next.checkin_streak > 0 {
+                    next.checkin_streak.saturating_add(1)
+                } else {
+                    1
+                };
+                next.best_streak = next.best_streak.max(next.checkin_streak);
+                next.last_seen_day = Some(today_day);
+            } else if next.checkin_streak == 0 {
+                // 从 0.1.2 升级时补齐连续陪伴计数。
+                next.checkin_streak = 1;
+                next.best_streak = next.best_streak.max(1);
+            }
+            next.roll_day(today_day);
+        }
+    }
+    next.best_intimacy = next.best_intimacy.max(next.intimacy);
+    if next != current {
+        file.saved.profile = next;
+        if let Some(task) = file.pending_save.take() {
+            task.abort();
+        }
+        file.save().map_err(|error| error.to_string())?;
+    }
+    Ok(next)
+}
+
+#[tauri::command]
+pub fn feed_pet(
+    desktop: State<'_, Desktop>,
+    today_day: u32,
+    kind: FeedKind,
+) -> Result<Profile, String> {
+    let _ = kind;
+    let mut file = desktop.file.lock().unwrap();
+    let current = file.saved.profile;
+    if current.last_seen_day.is_some_and(|last| today_day < last) {
+        return Ok(current);
+    }
+    let mut next = current;
+    if next.first_seen_day.is_none() {
+        next.first_seen_day = Some(today_day);
+        next.days_used = 1;
+        next.intimacy = 30;
+    }
+    next.last_seen_day = Some(today_day);
+    next.roll_day(today_day);
+    let first_today = next.last_fed_day != Some(today_day);
+    next.intimacy = next
+        .intimacy
+        .saturating_add(if first_today { 5 } else { 3 })
+        .min(100);
+    next.best_intimacy = next.best_intimacy.max(next.intimacy);
+    if first_today {
+        next.feed_streak = if next.last_fed_day == Some(today_day.saturating_sub(1)) {
+            next.feed_streak.saturating_add(1)
+        } else {
+            1
+        };
+        next.last_fed_day = Some(today_day);
+    }
+    next.feeds_today = next.feeds_today.saturating_add(1);
+    next.total_feeds = next.total_feeds.saturating_add(1);
+    if next != current {
+        file.saved.profile = next;
+        if let Some(task) = file.pending_save.take() {
+            task.abort();
+        }
+        file.save().map_err(|error| error.to_string())?;
+    }
+    Ok(next)
+}
+
+#[tauri::command]
+pub fn record_care(
+    desktop: State<'_, Desktop>,
+    today_day: u32,
+    action: CareAction,
+) -> Result<Profile, String> {
+    let mut file = desktop.file.lock().unwrap();
+    let current = file.saved.profile;
+    if current.last_seen_day.is_some_and(|last| today_day < last) {
+        return Ok(current);
+    }
+    let mut next = current;
+    if next.first_seen_day.is_none() {
+        next.first_seen_day = Some(today_day);
+        next.days_used = 1;
+        next.intimacy = 30;
+    }
+    next.last_seen_day = Some(today_day);
+    next.roll_day(today_day);
+    if matches!(action, CareAction::HeadRub) && next.rub_points_today < 10 {
+        next.rub_points_today += 1;
+        next.intimacy = next.intimacy.saturating_add(1).min(100);
+        next.best_intimacy = next.best_intimacy.max(next.intimacy);
+    }
+    if matches!(action, CareAction::FishingCatch) && next.fish_points_today < 5 {
+        next.fish_points_today += 1;
+        next.intimacy = next.intimacy.saturating_add(1).min(100);
+        next.best_intimacy = next.best_intimacy.max(next.intimacy);
+    }
+    if next != current {
+        file.saved.profile = next;
+        if let Some(task) = file.pending_save.take() {
+            task.abort();
+        }
+        file.save().map_err(|error| error.to_string())?;
+    }
+    Ok(next)
+}
+
+#[tauri::command]
+pub fn complete_wish(desktop: State<'_, Desktop>, today_day: u32) -> Result<Profile, String> {
+    let mut file = desktop.file.lock().unwrap();
+    let current = file.saved.profile;
+    if current.wish_day != Some(today_day)
+        || current.wish_done
+        || current.wish_kind.is_none()
+        || current.last_seen_day.is_some_and(|last| today_day < last)
+    {
+        return Ok(current);
+    }
+    let mut next = current;
+    next.wish_done = true;
+    next.intimacy = next.intimacy.saturating_add(5).min(100);
+    next.best_intimacy = next.best_intimacy.max(next.intimacy);
+    file.saved.profile = next;
+    if let Some(task) = file.pending_save.take() {
+        task.abort();
+    }
+    file.save().map_err(|error| error.to_string())?;
+    Ok(next)
+}
+
+#[tauri::command]
+pub fn record_stats(
+    desktop: State<'_, Desktop>,
+    today_day: u32,
+    delta: Counters,
+) -> Result<(), String> {
+    let mut file = desktop.file.lock().unwrap();
+    let mut stats = file.saved.stats;
+    if stats.day != Some(today_day) {
+        stats.day = Some(today_day);
+        stats.today = Counters::default();
+    }
+    stats.today.add(delta);
+    stats.total.add(delta);
+    file.saved.stats = stats;
+    if let Some(task) = file.pending_save.take() {
+        task.abort();
+    }
+    file.save().map_err(|error| error.to_string())
 }
 
 #[tauri::command]
@@ -525,6 +896,41 @@ pub fn set_macos_input(
     Ok(macos::sync(app, paused))
 }
 
+fn sanitize_color(value: &str) -> Option<String> {
+    let hex = value.trim().strip_prefix('#')?;
+    if hex.len() != 6 || !hex.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return None;
+    }
+    Some(format!("#{}", hex.to_ascii_lowercase()))
+}
+
+fn sanitize_theme(theme: &Theme) -> Option<Theme> {
+    Some(Theme {
+        yi_fur: sanitize_color(&theme.yi_fur)?,
+        yi_blush: sanitize_color(&theme.yi_blush)?,
+        bubu_fur: sanitize_color(&theme.bubu_fur)?,
+        bubu_blush: sanitize_color(&theme.bubu_blush)?,
+        yi_keycap: sanitize_color(&theme.yi_keycap)?,
+        bubu_keycap: sanitize_color(&theme.bubu_keycap)?,
+        yi_beam: sanitize_color(&theme.yi_beam)?,
+        bubu_beam: sanitize_color(&theme.bubu_beam)?,
+    })
+}
+
+fn sanitize_birthday(value: &str) -> String {
+    let trimmed = value.trim();
+    let Some((month, day)) = trimmed.split_once('-') else {
+        return String::new();
+    };
+    let (Ok(month), Ok(day)) = (month.parse::<u32>(), day.parse::<u32>()) else {
+        return String::new();
+    };
+    if !(1..=12).contains(&month) || !(1..=31).contains(&day) {
+        return String::new();
+    }
+    format!("{month:02}-{day:02}")
+}
+
 #[tauri::command]
 pub fn set_pet_preference(
     app: AppHandle,
@@ -532,24 +938,46 @@ pub fn set_pet_preference(
     change: PreferenceChange,
 ) -> Result<(), String> {
     let window = app.get_webview_window("main").ok_or("找不到桌宠窗口")?;
-    match change {
+    let notify = matches!(
+        &change,
+        PreferenceChange::Character(_)
+            | PreferenceChange::Opacity(_)
+            | PreferenceChange::KeyProjection(_)
+            | PreferenceChange::DevicesFacePet(_)
+            | PreferenceChange::KeyboardLayout(_)
+            | PreferenceChange::Nickname(_)
+            | PreferenceChange::BubbleEnabled(_)
+            | PreferenceChange::Birthday(_)
+            | PreferenceChange::Theme(_)
+            | PreferenceChange::ComboEnabled(_)
+            | PreferenceChange::HourlyChime(_)
+            | PreferenceChange::Accessory(_)
+            | PreferenceChange::FishSound(_)
+            | PreferenceChange::FishAuto(_)
+            | PreferenceChange::Tone(_)
+    );
+    let deferred_save = matches!(
+        &change,
+        PreferenceChange::Scale(_) | PreferenceChange::Opacity(_) | PreferenceChange::Theme(_)
+    );
+    match &change {
         PreferenceChange::Scale(scale) => {
-            if !SCALE_RANGE.contains(&scale) {
+            if !SCALE_RANGE.contains(scale) {
                 return Err("不支持这个尺寸".into());
             }
-            if scale == desktop.file.lock().unwrap().saved.preferences.scale {
+            if *scale == desktop.file.lock().unwrap().saved.preferences.scale {
                 return Ok(());
             }
-            resize_window(&window, desktop.size(scale)).map_err(|error| error.to_string())?;
+            resize_window(&window, desktop.size(*scale)).map_err(|error| error.to_string())?;
         }
         PreferenceChange::AlwaysOnTop(value) => {
             window
-                .set_always_on_top(value)
+                .set_always_on_top(*value)
                 .map_err(|error| error.to_string())?;
             #[cfg(windows)]
             {
-                desktop.always_on_top.store(value, Ordering::Relaxed);
-                if value {
+                desktop.always_on_top.store(*value, Ordering::Relaxed);
+                if *value {
                     windows_topmost::reset_retry_state();
                 } else {
                     windows_topmost::cancel_pending_recheck(&desktop);
@@ -557,9 +985,32 @@ pub fn set_pet_preference(
                 windows_topmost::ensure_tool_window_style(&window);
             }
         }
+        PreferenceChange::RestReminder(value) => {
+            if value.minutes == 0 {
+                return Err("提醒间隔至少为 1 分钟".into());
+            }
+            let mut file = desktop.file.lock().unwrap();
+            let previous = file.saved.preferences.rest_reminder;
+            if *value == previous {
+                return Ok(());
+            }
+            file.saved.preferences.rest_reminder = *value;
+            if let Err(error) = file.save() {
+                file.saved.preferences.rest_reminder = previous;
+                return Err(error.to_string());
+            }
+            if let Some(task) = file.pending_save.take() {
+                task.abort();
+            }
+            let preferences = file.saved.preferences.clone();
+            drop(file);
+            return app
+                .emit("pet-preferences", preferences)
+                .map_err(|error| error.to_string());
+        }
         #[cfg(target_os = "macos")]
         PreferenceChange::OverFullscreen(enabled) => {
-            set_over_fullscreen(&app, enabled).map_err(|error| error.to_string())?;
+            set_over_fullscreen(&app, *enabled).map_err(|error| error.to_string())?;
             if let Some(settings) = app.get_webview_window("settings") {
                 let _ = settings.set_focus();
             }
@@ -584,33 +1035,40 @@ pub fn set_pet_preference(
         PreferenceChange::DevicesFacePet(value) => file.saved.preferences.devices_face_pet = value,
         PreferenceChange::KeyboardLayout(value) => file.saved.preferences.keyboard_layout = value,
         PreferenceChange::UpdateMode(value) => file.saved.preferences.update_mode = value,
-        PreferenceChange::RestReminder(value) => {
-            if value.minutes == 0 {
-                return Err("提醒间隔至少为 1 分钟".into());
-            }
-            let previous = file.saved.preferences.rest_reminder;
-            if value == previous {
-                return Ok(());
-            }
-            file.saved.preferences.rest_reminder = value;
-            if let Err(error) = file.save() {
-                file.saved.preferences.rest_reminder = previous;
-                return Err(error.to_string());
-            }
-            if let Some(task) = file.pending_save.take() {
-                task.abort();
-            }
-            let preferences = file.saved.preferences;
-            drop(file);
-            return app
-                .emit("pet-preferences", preferences)
-                .map_err(|error| error.to_string());
+        PreferenceChange::RestReminder(_) => unreachable!(),
+        PreferenceChange::Nickname(value) => {
+            let clean: String = value.chars().filter(|c| !c.is_control()).take(16).collect();
+            file.saved.preferences.nickname = clean.trim().to_string();
+        }
+        PreferenceChange::BubbleEnabled(value) => file.saved.preferences.bubble_enabled = value,
+        PreferenceChange::Birthday(value) => {
+            file.saved.preferences.birthday = sanitize_birthday(&value)
+        }
+        PreferenceChange::Theme(value) => match sanitize_theme(&value) {
+            Some(theme) => file.saved.preferences.theme = theme,
+            None => return Err("颜色格式不正确".into()),
+        },
+        PreferenceChange::ComboEnabled(value) => file.saved.preferences.combo_enabled = value,
+        PreferenceChange::HourlyChime(value) => file.saved.preferences.hourly_chime = value,
+        PreferenceChange::Accessory(value) => {
+            file.saved.preferences.accessory = match value.as_str() {
+                "hat" | "scarf" | "badge" | "halo" => value,
+                _ => "none".into(),
+            };
+        }
+        PreferenceChange::FishSound(value) => file.saved.preferences.fish_sound = value,
+        PreferenceChange::FishAuto(value) => file.saved.preferences.fish_auto = value,
+        PreferenceChange::Tone(value) => {
+            file.saved.preferences.tone = match value.as_str() {
+                "roast" | "gentle" | "tsundere" => value,
+                _ => "default".into(),
+            };
         }
         #[cfg(target_os = "macos")]
         PreferenceChange::OverFullscreen(value) => file.saved.macos_over_fullscreen = value,
     }
-    let preferences = file.saved.preferences;
-    let saved = if matches!(change, PreferenceChange::Scale(_) | PreferenceChange::Opacity(_)) {
+    let preferences = file.saved.preferences.clone();
+    let saved = if deferred_save {
         schedule_settings_save(&app, &mut file);
         Ok(())
     } else {
@@ -621,28 +1079,26 @@ pub fn set_pet_preference(
     };
     drop(file);
     #[cfg(target_os = "linux")]
-    if let PreferenceChange::Character(value) = change {
+    if let PreferenceChange::Character(value) = &change {
         if let Some(context_menu) = desktop.context_menu.get() {
             let _ = context_menu
                 .switch_character
-                .set_text(switch_character_label(value));
+                .set_text(switch_character_label(*value));
             let _ = context_menu
                 .exclusive_interact
-                .set_text(exclusive_interact_label(value));
+                .set_text(exclusive_interact_label(*value));
         }
     }
-    if matches!(
-        change,
-        PreferenceChange::Character(_)
-            | PreferenceChange::Opacity(_)
-            | PreferenceChange::KeyProjection(_)
-            | PreferenceChange::DevicesFacePet(_)
-            | PreferenceChange::KeyboardLayout(_)
-    ) {
+    if notify {
         app.emit("pet-preferences", preferences)
             .map_err(|error| error.to_string())?;
     }
     saved.map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn app_version(app: AppHandle) -> String {
+    app.package_info().version.to_string()
 }
 
 #[tauri::command]
@@ -810,7 +1266,7 @@ pub fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
         .expect("desktop pet window is configured")
         .clone();
     let file = SettingsFile::load(app.path().app_config_dir()?.join("desktop.json"));
-    let initial = file.saved.preferences;
+    let initial = file.saved.preferences.clone();
     let position = file.saved.position;
     #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
     let click_through = file.saved.click_through;

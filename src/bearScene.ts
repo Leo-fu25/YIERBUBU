@@ -25,6 +25,20 @@ export const colors = {
   布布: { fur: '#e4ad92', blush: '#feca8c' },
 };
 export type Character = keyof typeof colors;
+
+export interface BearThemeColors {
+  yiFur: string;
+  yiBlush: string;
+  bubuFur: string;
+  bubuBlush: string;
+}
+
+export function applyThemeColors(theme: BearThemeColors): void {
+  colors.一二.fur = theme.yiFur;
+  colors.一二.blush = theme.yiBlush;
+  colors.布布.fur = theme.bubuFur;
+  colors.布布.blush = theme.bubuBlush;
+}
 export const outlineWidth = 3.6;
 export const bearToScene = new DOMMatrix()
   .translate(keyboardCenterX - 7, 318)

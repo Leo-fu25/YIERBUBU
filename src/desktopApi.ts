@@ -19,6 +19,17 @@ export const defaultRestReminder: Readonly<RestReminderPreferences> = {
   condition: 'noFishing',
 };
 
+export interface ThemeColors {
+  yiFur: string;
+  yiBlush: string;
+  bubuFur: string;
+  bubuBlush: string;
+  yiKeycap: string;
+  bubuKeycap: string;
+  yiBeam: string;
+  bubuBeam: string;
+}
+
 export interface PetPreferences {
   character: Character;
   scale: number;
@@ -29,6 +40,55 @@ export interface PetPreferences {
   keyboardLayout: KeyboardLayout;
   updateMode: UpdateMode;
   restReminder: RestReminderPreferences;
+  nickname: string;
+  bubbleEnabled: boolean;
+  birthday: string;
+  theme: ThemeColors;
+  comboEnabled: boolean;
+  hourlyChime: boolean;
+  accessory: string;
+  fishSound: boolean;
+  fishAuto: boolean;
+  tone: string;
+}
+
+export type WishKind = 'headRubs' | 'feed' | 'fishing' | 'keys';
+
+export interface PetProfile {
+  firstSeenDay: number | null;
+  lastSeenDay: number | null;
+  daysUsed: number;
+  intimacy: number;
+  lastFedDay: number | null;
+  feedStreak: number;
+  feedsToday: number;
+  totalFeeds: number;
+  careDay: number | null;
+  rubPointsToday: number;
+  fishPointsToday: number;
+  checkinStreak: number;
+  bestStreak: number;
+  bestIntimacy: number;
+  wishDay: number | null;
+  wishKind: WishKind | null;
+  wishDone: boolean;
+}
+
+export interface PetCounters {
+  keys: number;
+  headRubs: number;
+  cheekPinches: number;
+  boops: number;
+  feeds: number;
+  fishingSessions: number;
+  fishingMs: number;
+  fishCaught: number;
+}
+
+export interface PetStats {
+  day: number | null;
+  today: PetCounters;
+  total: PetCounters;
 }
 
 export type PreferenceChange =
@@ -52,6 +112,8 @@ export interface PetSettings {
   preferences: PetPreferences;
   inputEnabled: boolean;
   autostart: boolean;
+  profile?: PetProfile;
+  stats?: PetStats;
   autostartGameMode?: boolean;
   passThroughCursor?: PassThroughCursor | null;
   gameMode?: boolean;
