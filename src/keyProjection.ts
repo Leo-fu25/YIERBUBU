@@ -1,5 +1,6 @@
 import { scene, type Character } from './bearScene';
 import { createKeycapProjection, type KeyboardLayout, type KeyPlacement } from './keyboard';
+import { beamColor, beamShadow } from './theme';
 
 const maxProjections = 6;
 
@@ -32,7 +33,7 @@ export function clearCanvasKeyProjections(projections: CanvasKeyProjection[]): v
 export function showKeyProjection(
   layer: HTMLElement, key: KeyPlacement, character: Character, devicesFacePet: boolean, keyboardLayout: KeyboardLayout,
 ): void {
-  const { canvas, center, width, light } = createKeycapProjection(key, character, devicesFacePet, keyboardLayout);
+  const { canvas, center, width } = createKeycapProjection(key, character, devicesFacePet, keyboardLayout);
   const origin = document.createElement('span');
   origin.className = 'key-projection-origin';
   origin.style.left = `${center.x / scene.width * 100}%`;
@@ -40,10 +41,8 @@ export function showKeyProjection(
   origin.style.setProperty('--key-width', String(key.width));
   origin.style.setProperty('--keycap-width', `${width / scene.width * 100}cqw`);
   if (key.code === 'Space') origin.style.setProperty('--keycap-scale', '1.35');
-  if (character === '一二') {
-    origin.style.setProperty('--beam', light.released);
-    origin.style.setProperty('--beam-shadow', light.pressed);
-  }
+  origin.style.setProperty('--beam', beamColor(character));
+  origin.style.setProperty('--beam-shadow', beamShadow(beamColor(character)));
   const beam = document.createElement('span');
   beam.className = 'key-projection-beam';
   canvas.className = 'projected-keycap';
@@ -73,8 +72,8 @@ export function addCanvasKeyProjection(
   projections.push({
     key,
     cap,
-    beam: character === '一二' ? cap.light.released : '#fff',
-    shadow: character === '一二' ? cap.light.pressed : '#adbac8',
+    beam: beamColor(character),
+    shadow: beamShadow(beamColor(character)),
     startedAt: performance.now(),
   });
 }
