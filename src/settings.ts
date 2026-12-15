@@ -119,7 +119,7 @@ function resetUpdateCheckButton(): void {
   updateCheckLatest.hidden = true;
   updateCheckAction.hidden = false;
   updateCheckAction.disabled = false;
-  updateCheckAction.textContent = '检查更新';
+  updateCheckAction.textContent = '前往 Releases 下载最新版';
 }
 
 async function runUpdateCheck(): Promise<void> {
@@ -127,28 +127,17 @@ async function runUpdateCheck(): Promise<void> {
   updateChecking = true;
   clearUpdateMessage();
   updateCheckLatest.hidden = true;
-  updateCheckAction.hidden = false;
   updateCheckAction.disabled = true;
-  updateCheckAction.textContent = '检查中…';
+  updateCheckAction.textContent = '打开中…';
   try {
-    const result = await tauri.core.invoke<ManualCheckResult>('check_for_updates');
-    if (result.status === 'upToDate') {
-      updateCheckAction.hidden = true;
-      updateCheckLatest.hidden = false;
-      clearUpdateMessage();
-    } else if (result.status === 'available') {
-      resetUpdateCheckButton();
-      showUpdateMessage(`发现新版本 ${formatVersion(result.version)}`, 'info');
-    } else {
-      resetUpdateCheckButton();
-      showUpdateMessage(result.message || '检查更新失败，请检查网络后重试', 'error');
-    }
+    await tauri.core.invoke('open_releases_page');
+    showUpdateMessage('已打开 GitHub Releases 页面，下载最新安装包覆盖安装即可（会保留你的配置和陪伴记忆）', 'info');
   } catch (error) {
-    console.error('failed to check for updates', error);
-    resetUpdateCheckButton();
-    showUpdateMessage('检查更新失败，请检查网络后重试', 'error');
+    console.error('failed to open releases page', error);
+    showUpdateMessage('无法打开浏览器，请手动访问 https://github.com/Leo-fu25/YIERBUBU/releases', 'error');
   } finally {
     updateChecking = false;
+    resetUpdateCheckButton();
   }
 }
 
@@ -617,6 +606,26 @@ function renderCompanion(profile?: PetProfile, stats?: PetStats): void {
     </div>
     <div class="companion-title-row"><span class="title-badge">🏅 ${current}</span><span class="title-next">${nextHint}</span></div>`;
 }
+
+const focusMinutesSelect = document.querySelector<HTMLSelectElement>('#focus-minutes')!;
+const focusStartButton = document.querySelector<HTMLButtonElement>('#focus-start')!;
+const focusStopButton = document.querySelector<HTMLButtonElement>('#focus-stop')!;
+const focusStatus = document.querySelector<HTMLParagraphElement>('#focus-status')!;
+
+focusStartButton.addEventListener('click', () => {
+  if (!tauri) return;
+  const minutes = Number(focusMinutesSelect.value) || 25;
+  void tauri.core.invoke<{ active: boolean; untilMs: number; minutes: number }>('start_focus', { minutes })
+    .then((state) => { focusStatus.textContent = `已开始 ${state.minutes} 分钟专注，回到桌宠查看倒计时`; })
+    .catch((error) => { focusStatus.textContent = typeof error === 'string' ? error : '开始专注失败'; console.error(error); });
+});
+
+focusStopButton.addEventListener('click', () => {
+  if (!tauri) return;
+  void tauri.core.invoke('stop_focus')
+    .then(() => { focusStatus.textContent = '已结束专注'; })
+    .catch((error) => { console.error(error); });
+});
 
 const tabButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('.settings-tabs [role="tab"]'));
 const tabPanels = Array.from(document.querySelectorAll<HTMLElement>('section[data-tab]'));

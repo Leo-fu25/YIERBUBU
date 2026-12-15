@@ -20,15 +20,31 @@
       </nav>
       <form id="settings">
         <fieldset id="settings-fields" disabled>
+          <section aria-labelledby="focus-title" data-tab="interaction">
+            <h2 id="focus-title">专注番茄钟</h2>
+            <label class="switch-row">专注时长
+              <select id="focus-minutes">
+                <option value="15">15 分钟</option>
+                <option value="25" selected>25 分钟</option>
+                <option value="45">45 分钟</option>
+                <option value="60">60 分钟</option>
+              </select>
+            </label>
+            <div class="focus-actions">
+              <button type="button" id="focus-start" class="ghost-button">开始专注</button>
+              <button type="button" id="focus-stop" class="ghost-button">结束专注</button>
+            </div>
+            <p id="focus-status" class="companion-hint" role="status"></p>
+          </section>
           <section id="update-section" aria-labelledby="update-title" data-tab="updates">
             <h2 id="update-title">版本与更新</h2>
             <div class="switch-row">
               <span id="app-version">当前版本</span>
-              <button type="button" id="update-check-action">检查更新</button>
+              <button type="button" id="update-check-action">前往 Releases 下载最新版</button>
               <span id="update-check-latest" hidden>当前已是最新版本</span>
             </div>
             <p id="update-message" role="status" hidden></p>
-            <label class="switch-row update-mode-row">
+            <label class="switch-row update-mode-row" hidden>
               更新方式
               <select id="update-mode">
                 <option value="manual">手动更新</option>

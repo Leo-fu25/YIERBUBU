@@ -10,9 +10,39 @@ use tauri_plugin_updater::{Update, UpdaterExt};
 use crate::desktop::{self, Desktop, UpdateMode};
 
 pub const GITCODE_MANIFEST_URL: &str =
-    "https://raw.gitcode.com/RedIce007/YIERBUBU/raw/main/updater/latest-gitcode.json";
+    "https://github.com/Leo-fu25/YIERBUBU/releases/latest/download/latest.json";
 pub const GITHUB_MANIFEST_URL: &str =
-    "https://github.com/RedIce007/YIERBUBU/releases/latest/download/latest.json";
+    "https://github.com/Leo-fu25/YIERBUBU/releases/latest/download/latest.json";
+pub const RELEASES_PAGE_URL: &str = "https://github.com/Leo-fu25/YIERBUBU/releases/latest";
+
+/// 打开本定制仓库的 Releases 页面（自定义版不做应用内自动更新，避免误装上游版本）。
+#[tauri::command]
+pub fn open_releases_page() -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        std::process::Command::new("cmd")
+            .args(["/C", "start", "", RELEASES_PAGE_URL])
+            .spawn()
+            .map(|_| ())
+            .map_err(|error| error.to_string())
+    }
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open")
+            .arg(RELEASES_PAGE_URL)
+            .spawn()
+            .map(|_| ())
+            .map_err(|error| error.to_string())
+    }
+    #[cfg(target_os = "linux")]
+    {
+        std::process::Command::new("xdg-open")
+            .arg(RELEASES_PAGE_URL)
+            .spawn()
+            .map(|_| ())
+            .map_err(|error| error.to_string())
+    }
+}
 
 const CHECK_TIMEOUT: Duration = Duration::from_secs(10);
 const AUTO_CHECK_DELAY: Duration = Duration::from_secs(3);

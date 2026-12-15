@@ -638,3 +638,6 @@ section h2 {
   .settings-tabs [role="tab"] { font-size: 12px; padding: 8px 2px; }
   .theme-grid { grid-template-columns: 1fr; }
 }
+
+.focus-actions { display: flex; gap: 8px; padding: 8px 0 4px; }
+.focus-actions .ghost-button { flex: 1; padding: 7px 10px; font-size: 13px; }

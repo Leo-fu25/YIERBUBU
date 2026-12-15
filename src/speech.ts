@@ -17,7 +17,10 @@ export type SpeechTrigger =
   | 'wish'
   | 'chime'
   | 'levelUp'
-  | 'catch';
+  | 'catch'
+  | 'focusStart'
+  | 'focusDone'
+  | 'focusSlack';
 
 export type SpeechMood = 'low' | 'normal' | 'high';
 
@@ -57,6 +60,9 @@ const phraseBook: Record<SpeechTrigger, readonly string[]> = {
   chime: ['整点啦，喝口水吧', '起来伸个懒腰吧，{name}', '让眼睛休息一下'],
   levelUp: ['我们又熟了一点', 'Lv.{level} 啦！', '感觉和你更亲近了'],
   catch: ['抓到一条！', '好大一条', '再来再来', '嘿嘿，跑不掉'],
+  focusStart: ['开始专注啦，{name} 加油！', '番茄钟启动，我陪你认真敲键盘', '这 {minutes} 分钟只看正事'],
+  focusDone: ['专注完成！{name} 真棒', '番茄钟结束，起来活动一下吧', '完成一轮专注，奖励亲密度 +5'],
+  focusSlack: ['专注中呢，摸什么鱼！', '先把这一轮专注做完嘛', '鱼等你很久了，但先把正事做完'],
 };
 
 export type SpeechTone = 'default' | 'roast' | 'gentle' | 'tsundere';
@@ -144,10 +150,39 @@ const birthdayPhrases = [
 const holidays: Record<string, readonly string[]> = {
   '01-01': ['元旦快乐，{name}！', '新的一年也要一起加油'],
   '02-14': ['情人节快乐，{name}', '今天也要黏着你'],
+  '03-08': ['妇女节快乐，{name}！', '今天是你的节日呀'],
+  '04-01': ['愚人节快乐，{name}', '今天说的话可要小心哦'],
+  '05-01': ['劳动节快乐，{name}！', '辛苦了，今天好好休息'],
+  '05-04': ['青年节快乐，{name}', '年轻就要多折腾'],
   '06-01': ['儿童节快乐！', '{name} 也还是小朋友'],
+  '09-10': ['教师节快乐，{name}', '谢谢教过我们的每个人'],
   '10-01': ['国庆快乐，{name}！', '假期也要好好休息'],
+  '11-11': ['双十一又到了，{name}', '今天只许买需要的哦'],
   '12-24': ['平安夜快乐，{name}', '记得吃苹果哦'],
   '12-25': ['圣诞快乐，{name}！', '今天有礼物吗'],
+};
+
+type LunarFestival = 'spring' | 'dragon' | 'qixi' | 'mid';
+const lunarFestivalPhrases: Record<LunarFestival, readonly string[]> = {
+  spring: ['春节快乐，{name}！', '新年好呀 {name}，恭喜发财'],
+  dragon: ['端午安康，{name}', '记得吃粽子哦'],
+  qixi: ['七夕快乐，{name}', '今天也要甜甜蜜蜜'],
+  mid: ['中秋快乐，{name}！', '记得吃月饼，今晚月亮很圆'],
+};
+const lunarFestivals: Record<number, Partial<Record<LunarFestival, string>>> = {
+  2025: { spring: '01-29', dragon: '05-31', qixi: '08-29', mid: '10-06' },
+  2026: { spring: '02-17', dragon: '06-19', qixi: '08-19', mid: '09-25' },
+  2027: { spring: '02-06', dragon: '06-09', qixi: '08-08', mid: '09-15' },
+  2028: { spring: '01-26', dragon: '05-28', qixi: '08-26', mid: '10-03' },
+  2029: { spring: '02-13', dragon: '06-16', qixi: '08-16', mid: '09-22' },
+  2030: { spring: '02-03', dragon: '06-05', qixi: '08-05', mid: '09-12' },
+};
+
+const weekdayGreetings: Partial<Record<number, readonly string[]>> = {
+  1: ['周一综合症犯了…', '新的一周，{name} 加油'],
+  5: ['周五啦！坚持住', '周五下班倒计时'],
+  0: ['周末好呀，{name}', '周末可以赖床了'],
+  6: ['周六快乐，{name}', '周末也要好好休息'],
 };
 
 const rareGreetings = ['今天也很想你', '偷偷告诉你，我最喜欢你', '有你在，敲键盘也不无聊'];
@@ -183,6 +218,7 @@ export class Speech {
   tone: SpeechTone = 'default';
   mood: SpeechMood = 'normal';
   level = 1;
+  focusMinutes = 25;
   birthday = '';
   profile: SpeechProfile | null = null;
 
@@ -256,6 +292,15 @@ export class Speech {
     if (this.birthday && this.birthday === monthDay(now)) return pick(birthdayPhrases);
     const holiday = holidays[monthDay(now)];
     if (holiday) return pick(holiday);
+    const lunar = lunarFestivals[now.getFullYear()];
+    if (lunar) {
+      const md = monthDay(now);
+      for (const [kind, date] of Object.entries(lunar) as [LunarFestival, string][]) {
+        if (date === md) return pick(lunarFestivalPhrases[kind]);
+      }
+    }
+    const weekdayPhrases = weekdayGreetings[now.getDay()];
+    if (weekdayPhrases) return pick(weekdayPhrases);
     if (this.tone !== 'default') {
       const toned = tonePhrases[this.tone].greeting;
       if (toned && toned.length > 0) return pick(toned);
@@ -286,7 +331,8 @@ export class Speech {
       .replaceAll('{name}', name || '你')
       .replaceAll('{days}', String(this.daysSinceFirst()))
       .replaceAll('{streak}', String(this.profile?.checkinStreak ?? 1))
-      .replaceAll('{level}', String(this.level));
+      .replaceAll('{level}', String(this.level))
+      .replaceAll('{minutes}', String(this.focusMinutes));
     this.bubble.hidden = false;
     // 连续触发时重新开始淡入：先移除类、强制回流、再加回。
     this.bubble.classList.remove('visible');

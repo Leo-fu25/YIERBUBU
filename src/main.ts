@@ -292,6 +292,10 @@ async function startBearScene(
   fishBadge.className = 'fish-badge';
   fishBadge.hidden = true;
   stage.append(fishBadge);
+  const focusBadge = document.createElement('div');
+  focusBadge.className = 'focus-badge';
+  focusBadge.hidden = true;
+  stage.append(focusBadge);
   const projectionControl = document.querySelector<HTMLInputElement>('#pet-key-projection')!;
   const layoutControl = document.querySelector<HTMLSelectElement>('#pet-keyboard-layout');
   const projectionLayer = document.querySelector<HTMLDivElement>('#key-projections')!;
@@ -339,6 +343,9 @@ async function startBearScene(
   let fishSound = true;
   let fishToday = 0;
   let fishAudio: AudioContext | null = null;
+  let focusUntil = 0;
+  let focusTimer: number | undefined;
+  let focusMinutes = 25;
   let comboEnabled = true;
   let comboCount = 0;
   let lastComboAt = -Infinity;
@@ -854,6 +861,7 @@ async function startBearScene(
   }
 
   function startIdle(kind: IdleKind, now: number, manual = false): void {
+    if (kind === 'fishing' && focusUntil > Date.now()) speech.say('focusSlack', { force: true });
     activeIdle = manual ? { kind, startedAt: now, manual: true } : { kind, startedAt: now };
     if ((kind === 'fishing' || kind === 'phone') && restPreferences.enabled && restPreferences.condition === 'noFishing') {
       restartRestTimer(now);
@@ -1800,6 +1808,48 @@ async function startBearScene(
     }
   }
 
+  function finishFocus(): void {
+    focusUntil = 0;
+    window.clearInterval(focusTimer);
+    focusTimer = undefined;
+    focusBadge.hidden = true;
+    speech.say('focusDone', { force: true, durationMs: 3_000 });
+    for (let i = 0; i < 5; i += 1) window.setTimeout(spawnHeart, i * 90);
+    if (tauri) {
+      void tauri.core.invoke<PetProfile>('record_care', { todayDay: localDayNumber(), action: 'focus' })
+        .then((profile) => { applyProfile(profile); })
+        .catch((error: unknown) => console.error('记录专注奖励失败', error));
+    }
+  }
+
+  function updateFocusBadge(): void {
+    if (focusUntil <= 0) { focusBadge.hidden = true; return; }
+    const remainingMs = focusUntil - Date.now();
+    if (remainingMs <= 0) { finishFocus(); return; }
+    const totalSeconds = Math.ceil(remainingMs / 1000);
+    const mm = String(Math.floor(totalSeconds / 60)).padStart(2, '0');
+    const ss = String(totalSeconds % 60).padStart(2, '0');
+    focusBadge.hidden = false;
+    focusBadge.textContent = `🍅 专注 ${mm}:${ss}`;
+  }
+
+  function handleFocusState(state: { active: boolean; untilMs: number; minutes: number }): void {
+    window.clearInterval(focusTimer);
+    focusTimer = undefined;
+    if (!state.active) {
+      focusUntil = 0;
+      focusBadge.hidden = true;
+      return;
+    }
+    focusUntil = state.untilMs;
+    focusMinutes = state.minutes;
+    speech.focusMinutes = state.minutes;
+    wakeFromIdle(true);
+    speech.say('focusStart', { force: true, durationMs: 3_000 });
+    updateFocusBadge();
+    focusTimer = window.setInterval(updateFocusBadge, 1000);
+  }
+
   function updateFishBadge(): void {
     const active = activeIdle?.kind === 'fishing' && exitStartedAt === null;
     fishBadge.hidden = !active;
@@ -2140,6 +2190,9 @@ async function startBearScene(
           if (key) hold(source, key, true);
         }
       }
+    });
+    void petWindow.listen<{ active: boolean; untilMs: number; minutes: number }>('pet-focus', ({ payload }) => {
+      handleFocusState(payload);
     });
     void petWindow.listen('pet-start-fishing', () => {
       if (exitStartedAt !== null || characterSwitch) return;

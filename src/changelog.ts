@@ -13,6 +13,27 @@ export interface ReleaseNote {
 /** 应用内「更新」页的数据源；新增版本时在这里追加一条。 */
 export const changelog: readonly ReleaseNote[] = [
   {
+    version: '0.2.1',
+    date: '2026-12-15',
+    summary: '节日周末台词、专注番茄钟与更新器防回退',
+    sections: [
+      {
+        title: '新增',
+        items: [
+          '节日与节气问候：劳动节、教师节、双十一、春节/端午/七夕/中秋（2025–2030）等',
+          '周一综合症、周五下班、周末赖床专属问候',
+          '专注番茄钟：设置页「交互」里选择 15/25/45/60 分钟开始专注，桌宠显示倒计时；完成奖励亲密度 +5 与爱心，摸鱼会被吐槽',
+        ],
+      },
+      {
+        title: '修复',
+        items: [
+          '更新器不再指向上游仓库，避免自动更新把定制版装回上游；设置页改为「前往 Releases 下载最新版」',
+        ],
+      },
+    ],
+  },
+  {
     version: '0.2.0',
     date: '2026-12-14',
     summary: '吸收上游 v0.2.0 并保留全部陪伴定制',
@@ -154,4 +175,4 @@ export const changelog: readonly ReleaseNote[] = [
   },
 ];
 
-export const currentVersion = '0.2.0';
+export const currentVersion = '0.2.1';

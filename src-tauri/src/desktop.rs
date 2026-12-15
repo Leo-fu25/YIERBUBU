@@ -248,6 +248,7 @@ pub enum CareAction {
     CheekPinch,
     Boop,
     FishingCatch,
+    Focus,
 }
 
 /// 陪伴记忆档案。日序为本地日历日（自 epoch 起的天数），由前端计算，Rust 只做整数比较。
@@ -757,6 +758,10 @@ pub fn record_care(
         next.intimacy = next.intimacy.saturating_add(1).min(100);
         next.best_intimacy = next.best_intimacy.max(next.intimacy);
     }
+    if matches!(action, CareAction::Focus) {
+        next.intimacy = next.intimacy.saturating_add(5).min(100);
+        next.best_intimacy = next.best_intimacy.max(next.intimacy);
+    }
     if next != current {
         file.saved.profile = next;
         if let Some(task) = file.pending_save.take() {
@@ -1094,6 +1099,46 @@ pub fn set_pet_preference(
             .map_err(|error| error.to_string())?;
     }
     saved.map_err(|error| error.to_string())
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FocusState {
+    active: bool,
+    until_ms: u64,
+    minutes: u32,
+}
+
+#[tauri::command]
+pub fn start_focus(app: AppHandle, minutes: u32) -> Result<FocusState, String> {
+    if !(1..=180).contains(&minutes) {
+        return Err("专注时长需在 1 到 180 分钟之间".into());
+    }
+    let now_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_err(|error| error.to_string())?
+        .as_millis() as u64;
+    let state = FocusState {
+        active: true,
+        until_ms: now_ms + u64::from(minutes) * 60_000,
+        minutes,
+    };
+    app.emit("pet-focus", state.clone())
+        .map_err(|error| error.to_string())?;
+    Ok(state)
+}
+
+#[tauri::command]
+pub fn stop_focus(app: AppHandle) -> Result<(), String> {
+    app.emit(
+        "pet-focus",
+        FocusState {
+            active: false,
+            until_ms: 0,
+            minutes: 0,
+        },
+    )
+    .map_err(|error| error.to_string())
 }
 
 #[tauri::command]
@@ -1436,7 +1481,6 @@ pub fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     if let Ok(position) = window.outer_position() {
         remember_position(app.handle(), position);
     }
-    crate::updater::schedule_startup_check(app.handle());
     Ok(())
 }
 
