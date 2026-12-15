@@ -488,3 +488,11 @@ h1 {
     100% { opacity: 0; transform: translate(-50%, 0); }
   }
 }
+
+/* 连击提示移到右下角，避免与左下角“今日鱼”徽章重叠。 */
+.combo-layer {
+  top: auto;
+  bottom: 5%;
+  left: auto;
+  right: 4%;
+}
