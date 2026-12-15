@@ -13,6 +13,32 @@ export interface ReleaseNote {
 /** 应用内「更新」页的数据源；新增版本时在这里追加一条。 */
 export const changelog: readonly ReleaseNote[] = [
   {
+    version: '0.2.0',
+    date: '2026-12-14',
+    summary: '吸收上游 v0.2.0 并保留全部陪伴定制',
+    sections: [
+      {
+        title: '上游 v0.2.0 新能力',
+        items: [
+          '纯矢量动画：伸懒腰、换班、退场、揉脸、吃鸡腿、吃泡面',
+          '三级互动菜单（吃点啥 / 喝点啥 / 做点啥）与鼠标三键动效',
+          '键盘布局 87 / 98 / 104 / 108 可选择',
+          '久坐休息提醒、应用内更新器（GitHub / GitCode）',
+          'Windows 小尺寸启动拉伸修复、任务栏与置顶稳定、渲染性能优化',
+        ],
+      },
+      {
+        title: '保留的陪伴定制',
+        items: [
+          '气泡台词 + 默认/吐槽/温柔/傲娇四套语气',
+          '称呼、生日与节日问候、初识/连续陪伴记忆',
+          '亲密度 Lv.1–5 与四件配饰、投喂与每日小愿望、15 个称号',
+          '连击、爱心粒子、整点提醒、8 项自定义配色',
+        ],
+      },
+    ],
+  },
+  {
     version: '0.1.3',
     date: '2026-12-08',
     summary: '成长感、电子木鱼摸鱼与应用内更新页',
@@ -128,4 +154,4 @@ export const changelog: readonly ReleaseNote[] = [
   },
 ];
 
-export const currentVersion = '0.1.3';
+export const currentVersion = '0.2.0';

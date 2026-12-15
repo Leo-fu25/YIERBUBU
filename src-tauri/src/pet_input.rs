@@ -7,6 +7,16 @@ pub mod macos;
 mod windows;
 #[cfg(windows)]
 pub use self::windows::PetInput;
+#[cfg(target_os = "linux")]
+pub mod linux;
+
+#[derive(Clone, Copy, Serialize)]
+#[serde(rename_all = "camelCase")]
+enum MouseButton {
+    Left,
+    Right,
+    Middle,
+}
 
 #[derive(Clone, Copy, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -19,7 +29,7 @@ pub struct Cursor {
 #[derive(Clone, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 enum PetAction {
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     Key {
         code: String,
         down: bool,
@@ -33,6 +43,10 @@ enum PetAction {
         dx: f64,
         dy: f64,
         cursor: Option<Cursor>,
+    },
+    MouseButton {
+        button: MouseButton,
+        down: bool,
     },
     Activity,
     Reset,

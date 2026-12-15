@@ -1,9 +1,23 @@
 import type { Character } from './bearScene';
+import type { KeyboardLayout } from './keyboard';
 
 interface PetWindow {
-  startDragging(): Promise<void>;
   listen<T>(event: string, callback: (event: { payload: T }) => void): Promise<() => void>;
 }
+
+export type UpdateMode = 'manual' | 'auto';
+
+export interface RestReminderPreferences {
+  enabled: boolean;
+  minutes: number;
+  condition: 'noFishing' | 'interval';
+}
+
+export const defaultRestReminder: Readonly<RestReminderPreferences> = {
+  enabled: false,
+  minutes: 30,
+  condition: 'noFishing',
+};
 
 export interface ThemeColors {
   yiFur: string;
@@ -23,29 +37,23 @@ export interface PetPreferences {
   alwaysOnTop: boolean;
   keyProjection: boolean;
   devicesFacePet: boolean;
-  /** 用户称呼，空字符串表示未设置。 */
+  keyboardLayout: KeyboardLayout;
+  updateMode: UpdateMode;
+  restReminder: RestReminderPreferences;
   nickname: string;
-  /** 气泡台词开关。 */
   bubbleEnabled: boolean;
-  /** 生日 MM-DD，空字符串表示未设置。 */
   birthday: string;
-  /** 自定义配色。 */
   theme: ThemeColors;
-  /** 连击特效开关。 */
   comboEnabled: boolean;
-  /** 整点提醒开关。 */
   hourlyChime: boolean;
-  /** 当前佩戴的配饰 id：none/hat/scarf/badge/halo。 */
   accessory: string;
-  /** 摸鱼敲击音效开关。 */
   fishSound: boolean;
-  /** 自动敲击开关。 */
   fishAuto: boolean;
+  tone: string;
 }
 
 export type WishKind = 'headRubs' | 'feed' | 'fishing' | 'keys';
 
-/** 陪伴记忆档案：日序为本地日历日（自 epoch 起的天数）。 */
 export interface PetProfile {
   firstSeenDay: number | null;
   lastSeenDay: number | null;
@@ -60,10 +68,10 @@ export interface PetProfile {
   fishPointsToday: number;
   checkinStreak: number;
   bestStreak: number;
+  bestIntimacy: number;
   wishDay: number | null;
   wishKind: WishKind | null;
   wishDone: boolean;
-  bestIntimacy: number;
 }
 
 export interface PetCounters {
@@ -87,29 +95,67 @@ export type PreferenceChange =
   | {
       [Name in keyof PetPreferences]: { kind: Name; value: PetPreferences[Name] };
     }[keyof PetPreferences]
-  | { kind: 'autostart' | 'overFullscreen'; value: boolean };
+  | { kind: 'overFullscreen'; value: boolean };
+
+export interface AutostartState {
+  enabled: boolean;
+  gameMode?: boolean;
+}
+
+export interface PassThroughCursor {
+  x: number;
+  y: number;
+}
 
 export interface PetSettings {
+  appVersion: string;
   preferences: PetPreferences;
   inputEnabled: boolean;
   autostart: boolean;
   profile?: PetProfile;
   stats?: PetStats;
-  startFishing?: boolean;
+  autostartGameMode?: boolean;
+  passThroughCursor?: PassThroughCursor | null;
   gameMode?: boolean;
   macosInput?: MacosInputStatus;
+  lowPowerMode?: boolean;
   overFullscreen?: boolean;
+  linuxInput?: LinuxInputStatus;
+}
+
+export type ManualCheckResult =
+  | { status: 'upToDate' }
+  | { status: 'available'; version: string }
+  | { status: 'failed'; message: string };
+
+export type UpdatePhase = 'available' | 'downloading' | 'installing' | 'error';
+
+export interface UpdatePromptState {
+  currentVersion: string;
+  version: string;
+  notes: string;
+  allowIgnoreVersion: boolean;
+  phase: UpdatePhase;
+  downloaded: number;
+  total: number | null;
+  error: string | null;
 }
 
 export type MacosInputStatus = 'running' | 'paused' | 'needsPermission' | 'unavailable' | 'unsupported';
+export type LinuxInputStatus = 'running' | 'wayland' | 'unavailable';
 
 declare global {
   interface Window {
     __TAURI__?: {
       window: { getCurrentWindow(): PetWindow };
-      core: { invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> };
+      core: { invoke<T>(command: string, args?: Record<string, unknown> | ArrayBuffer): Promise<T> };
     };
   }
 }
 
 export const tauri = window.__TAURI__;
+
+export function formatVersion(version: string): string {
+  const trimmed = version.trim();
+  return trimmed.startsWith('v') || trimmed.startsWith('V') ? trimmed : `v${trimmed}`;
+}

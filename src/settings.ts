@@ -1,33 +1,65 @@
 import './settings.css';
 import {
-  tauri, type MacosInputStatus, type PetCounters, type PetPreferences, type PetProfile, type PetSettings,
-  type PetStats, type PreferenceChange, type ThemeColors, type WishKind,
+  defaultRestReminder,
+  formatVersion,
+  tauri,
+  type AutostartState,
+  type LinuxInputStatus,
+  type MacosInputStatus,
+  type ManualCheckResult,
+  type PetPreferences,
+  type PetSettings,
+  type PreferenceChange,
+  type RestReminderPreferences,
+  type UpdateMode,
 } from './desktopApi';
-import { localDayNumber } from './speech';
-import { defaultTheme } from './themeDefaults';
 import { accessories, levelFor, unlockedLevel } from './levels';
+import { defaultTheme } from './themeDefaults';
 import { changelog, currentVersion } from './changelog';
+import { localDayNumber } from './speech';
+import type { PetProfile, PetStats, ThemeColors } from './desktopApi';
+import { defaultKeyboardLayout, isKeyboardLayout } from './keyboard';
 
 const form = document.querySelector<HTMLFormElement>('#settings')!;
 const fields = document.querySelector<HTMLFieldSetElement>('#settings-fields')!;
 const status = document.querySelector<HTMLParagraphElement>('#settings-status')!;
-const autosave = document.querySelector<HTMLParagraphElement>('#autosave')!;
-const appVersion = document.querySelector<HTMLSpanElement>('#app-version')!;
-const tabs = [...document.querySelectorAll<HTMLButtonElement>('.tabs [role="tab"]')];
-const panels = [...document.querySelectorAll<HTMLElement>('[data-panel]')];
+const appVersionLabel = document.querySelector<HTMLSpanElement>('#app-version')!;
+const updateCheckAction = document.querySelector<HTMLButtonElement>('#update-check-action')!;
+const updateCheckLatest = document.querySelector<HTMLSpanElement>('#update-check-latest')!;
+const updateMessage = document.querySelector<HTMLParagraphElement>('#update-message')!;
+const updateModeSelect = document.querySelector<HTMLSelectElement>('#update-mode')!;
 const ranges = (['scale', 'opacity'] as const).map((kind) => ({
   kind,
   input: document.querySelector<HTMLInputElement>(`#pet-${kind}`)!,
   output: document.querySelector<HTMLOutputElement>(`#${kind}-value`)!,
 }));
 const deviceDirection = document.querySelector<HTMLSelectElement>('#device-direction')!;
-const nickname = document.querySelector<HTMLInputElement>('#nickname')!;
-const birthday = document.querySelector<HTMLInputElement>('#birthday')!;
-const companionSummary = document.querySelector<HTMLDivElement>('#companion-summary')!;
-const changelogEl = document.querySelector<HTMLDivElement>('#changelog')!;
+const keyboardLayout = document.querySelector<HTMLSelectElement>('#keyboard-layout')!;
+const autostartInput = document.querySelector<HTMLInputElement>('#autostart')!;
+const autostartGameModeRow = document.querySelector<HTMLDivElement>('#autostart-game-mode-row')!;
+const autostartGameModeInput = document.querySelector<HTMLInputElement>('#autostart-game-mode')!;
+const autostartStatus = document.querySelector<HTMLParagraphElement>('#autostart-status')!;
+const gameMode = document.querySelector<HTMLElement>('#game-mode')!;
+const gameModeAction = document.querySelector<HTMLButtonElement>('#game-mode-action')!;
+const gameModeActive = document.querySelector<HTMLSpanElement>('#game-mode-active')!;
+const gameModeStatus = document.querySelector<HTMLParagraphElement>('#game-mode-status')!;
+const gameModeDialog = document.querySelector<HTMLDialogElement>('#game-mode-dialog')!;
+const macosInput = document.querySelector<HTMLDivElement>('#macos-input')!;
+const macosInputAction = document.querySelector<HTMLButtonElement>('#macos-input-action')!;
+const macosInputStatus = document.querySelector<HTMLParagraphElement>('#macos-input-status')!;
+const macosOverFullscreen = document.querySelector<HTMLDivElement>('#macos-over-fullscreen')!;
+const linuxInputStatus = document.querySelector<HTMLParagraphElement>('#linux-input-status')!;
+const restReminderEnabled = document.querySelector<HTMLInputElement>('#rest-reminder-enabled')!;
+const restReminderOptions = document.querySelector<HTMLFieldSetElement>('#rest-reminder-options')!;
+const restReminderMinutes = document.querySelector<HTMLInputElement>('#rest-reminder-minutes')!;
+const restReminderCondition = document.querySelector<HTMLSelectElement>('#rest-reminder-condition')!;
+const restReminderRule = document.querySelector<HTMLParagraphElement>('#rest-reminder-rule')!;
+const nicknameInput = document.querySelector<HTMLInputElement>('#nickname')!;
+const birthdayInput = document.querySelector<HTMLInputElement>('#birthday')!;
 const accessoryList = document.querySelector<HTMLDivElement>('#accessory-list')!;
+const companionSummary = document.querySelector<HTMLDivElement>('#companion-summary')!;
 const accessoryLevel = document.querySelector<HTMLSpanElement>('#accessory-level')!;
-let currentAccessory = 'none';
+const themeReset = document.querySelector<HTMLButtonElement>('#theme-reset')!;
 const themeInputs: Record<keyof ThemeColors, HTMLInputElement> = {
   yiFur: document.querySelector<HTMLInputElement>('#theme-yi-fur')!,
   yiBlush: document.querySelector<HTMLInputElement>('#theme-yi-blush')!,
@@ -38,42 +70,13 @@ const themeInputs: Record<keyof ThemeColors, HTMLInputElement> = {
   yiBeam: document.querySelector<HTMLInputElement>('#theme-yi-beam')!,
   bubuBeam: document.querySelector<HTMLInputElement>('#theme-bubu-beam')!,
 };
-const themeReset = document.querySelector<HTMLButtonElement>('#theme-reset')!;
-
-function selectTab(name: string): void {
-  for (const tab of tabs) {
-    const active = tab.dataset.tab === name;
-    tab.setAttribute('aria-selected', String(active));
-    tab.tabIndex = active ? 0 : -1;
-  }
-  for (const panel of panels) panel.hidden = panel.dataset.panel !== name;
-}
-
-tabs.forEach((tab, index) => {
-  tab.addEventListener('click', () => {
-    selectTab(tab.dataset.tab!);
-    history.replaceState(null, '', `#${tab.dataset.tab}`);
-  });
-  tab.addEventListener('keydown', (event) => {
-    if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
-    event.preventDefault();
-    const next = (index + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
-    tabs[next].focus();
-    selectTab(tabs[next].dataset.tab!);
-    history.replaceState(null, '', `#${tabs[next].dataset.tab}`);
-  });
-});
-const initialTab = location.hash.slice(1);
-selectTab(panels.some((panel) => panel.dataset.panel === initialTab) ? initialTab : 'appearance');
-const gameMode = document.querySelector<HTMLElement>('#game-mode')!;
-const gameModeAction = document.querySelector<HTMLButtonElement>('#game-mode-action')!;
-const gameModeActive = document.querySelector<HTMLSpanElement>('#game-mode-active')!;
-const gameModeStatus = document.querySelector<HTMLParagraphElement>('#game-mode-status')!;
-const gameModeDialog = document.querySelector<HTMLDialogElement>('#game-mode-dialog')!;
-const macosInput = document.querySelector<HTMLDivElement>('#macos-input')!;
-const macosInputAction = document.querySelector<HTMLButtonElement>('#macos-input-action')!;
-const macosInputStatus = document.querySelector<HTMLParagraphElement>('#macos-input-status')!;
-const macosOverFullscreen = document.querySelector<HTMLDivElement>('#macos-over-fullscreen')!;
+let currentAccessory = 'none';
+let currentProfile: PetProfile | undefined;
+const linuxInputLabels: Record<LinuxInputStatus, string> = {
+  running: 'X11 全局键鼠同步已就绪，可通过桌宠右键菜单暂停。',
+  wayland: '当前为 Wayland 会话，仅响应桌宠窗口内的键鼠。要在其他应用输入时同步动作，请注销后在登录界面选择「Ubuntu on Xorg」。窗口置顶和位置恢复也可能受 Wayland 限制。',
+  unavailable: '无法启动全局键鼠同步。请确认使用「Ubuntu on Xorg」会话，并已安装 libx11-6 和 libxi6，然后重新打开应用。',
+};
 const macosInputLabels: Record<MacosInputStatus, { action?: string; detail: string }> = {
   running: { action: '暂停', detail: '桌宠可在后台响应键鼠。' },
   paused: { action: '恢复', detail: '全局键鼠同步已暂停。' },
@@ -87,7 +90,67 @@ const macosInputLabels: Record<MacosInputStatus, { action?: string; detail: stri
 let macosInputState: MacosInputStatus | undefined;
 let macosInputUpdating = false;
 let macosInputRefreshPending = false;
+let autostartEnabled = false;
+let autostartGameMode: boolean | undefined;
+let autostartUpdating = false;
+let currentGameMode = false;
+let updateChecking = false;
 let saving = Promise.resolve();
+let savedRestReminder = defaultRestReminder;
+let restReminderRevision = 0;
+
+function isUpdateMode(value: string): value is UpdateMode {
+  return value === 'manual' || value === 'auto';
+}
+
+function showUpdateMessage(text: string, tone: 'info' | 'error'): void {
+  updateMessage.textContent = text;
+  updateMessage.dataset.tone = tone;
+  updateMessage.hidden = false;
+}
+
+function clearUpdateMessage(): void {
+  updateMessage.textContent = '';
+  delete updateMessage.dataset.tone;
+  updateMessage.hidden = true;
+}
+
+function resetUpdateCheckButton(): void {
+  updateCheckLatest.hidden = true;
+  updateCheckAction.hidden = false;
+  updateCheckAction.disabled = false;
+  updateCheckAction.textContent = '检查更新';
+}
+
+async function runUpdateCheck(): Promise<void> {
+  if (!tauri || updateChecking) return;
+  updateChecking = true;
+  clearUpdateMessage();
+  updateCheckLatest.hidden = true;
+  updateCheckAction.hidden = false;
+  updateCheckAction.disabled = true;
+  updateCheckAction.textContent = '检查中…';
+  try {
+    const result = await tauri.core.invoke<ManualCheckResult>('check_for_updates');
+    if (result.status === 'upToDate') {
+      updateCheckAction.hidden = true;
+      updateCheckLatest.hidden = false;
+      clearUpdateMessage();
+    } else if (result.status === 'available') {
+      resetUpdateCheckButton();
+      showUpdateMessage(`发现新版本 ${formatVersion(result.version)}`, 'info');
+    } else {
+      resetUpdateCheckButton();
+      showUpdateMessage(result.message || '检查更新失败，请检查网络后重试', 'error');
+    }
+  } catch (error) {
+    console.error('failed to check for updates', error);
+    resetUpdateCheckButton();
+    showUpdateMessage('检查更新失败，请检查网络后重试', 'error');
+  } finally {
+    updateChecking = false;
+  }
+}
 
 function displayPercentage(input: HTMLInputElement, output: HTMLOutputElement): void {
   const label = `${input.value}%`;
@@ -95,218 +158,68 @@ function displayPercentage(input: HTMLInputElement, output: HTMLOutputElement): 
   input.setAttribute('aria-valuetext', label);
 }
 
-function displayPreferences(
-  preferences: PetPreferences, autostart: boolean, overFullscreen?: boolean,
-  profile?: PetProfile, stats?: PetStats,
-): void {
+function displayAutostart(enabled: boolean, gameModeState: boolean | undefined): void {
+  autostartEnabled = enabled;
+  autostartGameMode = gameModeState;
+  autostartInput.checked = enabled;
+  autostartGameModeRow.hidden = gameModeState === undefined || !enabled;
+  autostartGameModeInput.checked = gameModeState === true;
+}
+
+function showAutostartStatus(message: string, tone?: 'error'): void {
+  autostartStatus.textContent = message;
+  if (tone) {
+    autostartStatus.dataset.tone = tone;
+  } else {
+    delete autostartStatus.dataset.tone;
+  }
+}
+
+function updateRestReminderOptions(): void {
+  restReminderOptions.disabled = !restReminderEnabled.checked;
+  restReminderRule.textContent = restReminderCondition.value === 'interval'
+    ? '按设定间隔提醒，摸鱼时继续计时。'
+    : '转椅摸鱼或偷偷玩手机时，重新计时。';
+}
+
+function displayRestReminder(preferences: RestReminderPreferences): void {
+  restReminderEnabled.checked = preferences.enabled;
+  restReminderMinutes.value = String(preferences.minutes);
+  restReminderCondition.value = preferences.condition;
+  updateRestReminderOptions();
+}
+
+function displayPreferences(preferences: PetPreferences, overFullscreen?: boolean, profile?: PetProfile): void {
   for (const { kind, input, output } of ranges) {
     input.value = String(preferences[kind]);
     displayPercentage(input, output);
   }
-  deviceDirection.value = String(preferences.devicesFacePet);
-  nickname.value = preferences.nickname ?? '';
-  birthday.value = preferences.birthday ?? '';
+  currentProfile = profile;
+  nicknameInput.value = preferences.nickname ?? '';
+  birthdayInput.value = preferences.birthday ?? '';
   currentAccessory = preferences.accessory ?? 'none';
   for (const [key, input] of Object.entries(themeInputs) as [keyof ThemeColors, HTMLInputElement][]) {
     input.value = preferences.theme?.[key] ?? defaultTheme[key];
   }
-  renderCompanion(profile, stats);
+  renderAccessories();
+  deviceDirection.value = String(preferences.devicesFacePet);
+  keyboardLayout.value = isKeyboardLayout(preferences.keyboardLayout)
+    ? preferences.keyboardLayout : defaultKeyboardLayout;
+  updateModeSelect.value = isUpdateMode(preferences.updateMode) ? preferences.updateMode : 'manual';
   macosOverFullscreen.hidden = overFullscreen === undefined;
   for (const input of form.querySelectorAll<HTMLInputElement>('input[type="radio"], input[type="checkbox"]')) {
-    if (input.name === 'autostart' || input.name === 'overFullscreen') {
-      input.checked = (input.name === 'autostart' ? autostart : overFullscreen) === true;
+    if (input === autostartInput || input === autostartGameModeInput || input === restReminderEnabled) {
+      continue;
+    }
+    if (input.name === 'overFullscreen') {
+      input.checked = overFullscreen === true;
       continue;
     }
     const value = preferences[input.name as keyof PetPreferences];
     input.checked = input.type === 'radio' ? input.value === String(value) : value === true;
   }
-}
-
-function formatDuration(ms: number): string {
-  if (ms < 60_000) return `${Math.round(ms / 1000)} 秒`;
-  const minutes = Math.round(ms / 60_000);
-  if (minutes < 60) return `${minutes} 分钟`;
-  return `${(minutes / 60).toFixed(1)} 小时`;
-}
-
-function dayLabel(day: number): string {
-  const date = new Date(day * 86_400_000);
-  return `${date.getUTCMonth() + 1}月${date.getUTCDate()}日`;
-}
-
-function zeroCounters(): PetCounters {
-  return { keys: 0, headRubs: 0, cheekPinches: 0, boops: 0, feeds: 0, fishingSessions: 0, fishingMs: 0, fishCaught: 0 };
-}
-
-type ProgressKind = 'keys' | 'headRubs' | 'feeds' | 'fishingMs' | 'intimacy';
-
-interface TitleRule {
-  name: string;
-  kind: ProgressKind;
-  target: number;
-  action: string;
-  formatter: (value: number) => string;
-}
-
-const titleRules: TitleRule[] = [
-  { name: '第一杯奶茶', kind: 'feeds', target: 1, action: '投喂', formatter: (value) => `${value} 次` },
-  { name: '摸头学徒', kind: 'headRubs', target: 10, action: '摸头', formatter: (value) => `${value} 次` },
-  { name: '键盘新手', kind: 'keys', target: 100, action: '敲键', formatter: (value) => `${value} 次` },
-  { name: '摸鱼新手', kind: 'fishingMs', target: 60, action: '摸鱼', formatter: (value) => formatDuration(value * 1000) },
-  { name: '亲近', kind: 'intimacy', target: 50, action: '提升亲密度', formatter: (value) => `${value} 点` },
-  { name: '头号粉丝', kind: 'headRubs', target: 100, action: '摸头', formatter: (value) => `${value} 次` },
-  { name: '投喂小能手', kind: 'feeds', target: 10, action: '投喂', formatter: (value) => `${value} 次` },
-  { name: '摸鱼熟练工', kind: 'fishingMs', target: 600, action: '摸鱼', formatter: (value) => formatDuration(value * 1000) },
-  { name: '键帽常客', kind: 'keys', target: 1000, action: '敲键', formatter: (value) => `${value} 次` },
-  { name: '要好', kind: 'intimacy', target: 70, action: '提升亲密度', formatter: (value) => `${value} 点` },
-  { name: '投喂达人', kind: 'feeds', target: 30, action: '投喂', formatter: (value) => `${value} 次` },
-  { name: '摸头大师', kind: 'headRubs', target: 500, action: '摸头', formatter: (value) => `${value} 次` },
-  { name: '摸鱼王', kind: 'fishingMs', target: 3600, action: '摸鱼', formatter: (value) => formatDuration(value * 1000) },
-  { name: '卷王', kind: 'keys', target: 10_000, action: '敲键', formatter: (value) => `${value} 次` },
-  { name: '形影不离', kind: 'intimacy', target: 90, action: '提升亲密度', formatter: (value) => `${value} 点` },
-];
-
-const wishInfo: Record<WishKind, { label: string; target: number; unit: string; value: (counters: PetCounters) => number }> = {
-  headRubs: { label: '摸摸头', target: 5, unit: '次', value: (counters) => counters.headRubs },
-  feed: { label: '投喂', target: 1, unit: '次', value: (counters) => counters.feeds },
-  fishing: { label: '摸鱼', target: 60, unit: '秒', value: (counters) => Math.round(counters.fishingMs / 1000) },
-  keys: { label: '敲键', target: 300, unit: '次', value: (counters) => counters.keys },
-};
-
-function ruleValue(rule: TitleRule, counters: PetCounters, intimacy: number): number {
-  switch (rule.kind) {
-    case 'keys': return counters.keys;
-    case 'headRubs': return counters.headRubs;
-    case 'feeds': return counters.feeds;
-    case 'fishingMs': return Math.round(counters.fishingMs / 1000);
-    case 'intimacy': return intimacy;
-  }
-}
-
-function titleProgress(
-  profile: PetProfile | undefined, stats: PetStats | undefined,
-): { current: string; next?: { rule: TitleRule; remaining: string } } {
-  const counters = stats?.total ?? zeroCounters();
-  const intimacy = profile?.intimacy ?? 0;
-  let current = '初次见面';
-  let currentRatio = 0;
-  let nextRule: TitleRule | undefined;
-  let nextRatio = -1;
-  for (const rule of titleRules) {
-    const ratio = ruleValue(rule, counters, intimacy) / rule.target;
-    if (ratio >= 1) {
-      if (ratio > currentRatio) {
-        currentRatio = ratio;
-        current = rule.name;
-      }
-    } else if (ratio > nextRatio) {
-      nextRatio = ratio;
-      nextRule = rule;
-    }
-  }
-  if (!nextRule) return { current };
-  const remaining = Math.max(1, Math.ceil(nextRule.target - ruleValue(nextRule, counters, intimacy)));
-  return { current, next: { rule: nextRule, remaining: nextRule.formatter(remaining) } };
-}
-
-function renderCompanion(profile?: PetProfile, stats?: PetStats): void {
-  if (!profile) {
-    companionSummary.hidden = true;
-    return;
-  }
-  companionSummary.hidden = false;
-  const today = stats?.today ?? zeroCounters();
-  const intimacy = Math.max(0, Math.min(100, profile.intimacy));
-  const level = levelFor(intimacy);
-  const mood = intimacy < 30 ? '低落' : intimacy >= 70 ? '开心' : '一般';
-  const first = profile.firstSeenDay != null ? dayLabel(profile.firstSeenDay) : '未知';
-  const span = profile.firstSeenDay != null ? Math.max(1, localDayNumber() - profile.firstSeenDay + 1) : 1;
-  const wish = profile.wishKind ? wishInfo[profile.wishKind] : null;
-  const wishProgress = wish ? (profile.wishDone ? wish.target : Math.min(wish.target, wish.value(today))) : 0;
-  const wishPercent = wish ? Math.round((wishProgress / wish.target) * 100) : 0;
-  const title = titleProgress(profile, stats);
-  const nextHint = title.next
-    ? `再${title.next.rule.action} ${title.next.remaining} → 「${title.next.rule.name}」`
-    : '已解锁全部称号';
-  companionSummary.innerHTML = `
-    <div class="companion-hero">
-      <div class="companion-hero-top"><span>Lv.${level.level} ${level.name} · 亲密度 <strong>${intimacy}</strong>/100</span><span class="companion-mood">心情：${mood}</span></div>
-      <div class="companion-bar"><i style="width:${intimacy}%"></i></div>
-      <div class="companion-meta">初识 ${first} · 陪伴第 ${span} 天 · 连续陪伴 ${profile.checkinStreak} 天（最佳 ${profile.bestStreak} 天）<br>连续投喂 ${profile.feedStreak} 天 · 累计投喂 ${profile.totalFeeds} 次</div>
-    </div>
-    ${wish ? `<div class="companion-card">
-      <div class="companion-card-head"><span>今日愿望</span><span class="companion-badge${profile.wishDone ? ' done' : ''}">${profile.wishDone ? '已达成' : '进行中'}</span></div>
-      <div class="companion-wish-label">${wish.label} ${wish.target} ${wish.unit}</div>
-      <div class="companion-bar wish"><i style="width:${wishPercent}%"></i></div>
-      <div class="companion-hint">${wishProgress}/${wish.target} · 完成 +5 亲密度</div>
-    </div>` : ''}
-    <div class="companion-stats-grid">
-      <div><span>敲键</span><strong>${today.keys}</strong></div>
-      <div><span>摸头</span><strong>${today.headRubs}</strong></div>
-      <div><span>投喂</span><strong>${today.feeds}</strong></div>
-      <div><span>摸鱼</span><strong>${formatDuration(today.fishingMs)}</strong></div>
-    </div>
-    <div class="companion-title-row">
-      <span class="title-badge">🏅 ${title.current}</span>
-      <span class="title-next">${nextHint}</span>
-    </div>`;
-  renderAccessories(profile);
-}
-
-function renderAccessories(profile: PetProfile): void {
-  const unlocked = unlockedLevel(profile.bestIntimacy ?? 0, profile.intimacy);
-  const level = levelFor(profile.intimacy);
-  accessoryLevel.textContent = `Lv.${level.level} ${level.name}`;
-  accessoryList.replaceChildren();
-  for (const item of accessories) {
-    const available = item.level <= unlocked;
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'accessory-chip';
-    button.setAttribute('aria-pressed', String(currentAccessory === item.id));
-    button.disabled = !available;
-    const name = document.createElement('span');
-    name.className = 'acc-name';
-    name.textContent = item.name;
-    const requirement = document.createElement('span');
-    requirement.className = 'acc-req';
-    requirement.textContent = available
-      ? currentAccessory === item.id ? '佩戴中' : '可佩戴'
-      : `Lv.${item.level} 解锁`;
-    button.append(name, requirement);
-    button.addEventListener('click', () => {
-      if (!available) return;
-      currentAccessory = item.id;
-      renderAccessories(profile);
-      saving = saving.then(() => savePreference({ kind: 'accessory', value: item.id }));
-    });
-    accessoryList.append(button);
-  }
-}
-
-function themeValue(): ThemeColors {
-  const value = {} as ThemeColors;
-  for (const [key, input] of Object.entries(themeInputs) as [keyof ThemeColors, HTMLInputElement][]) {
-    value[key] = input.value;
-  }
-  return value;
-}
-
-function renderChangelog(): void {
-  changelogEl.innerHTML = changelog.map((release) => `
-    <article class="release-card${release.version === currentVersion ? ' current' : ''}">
-      <header class="release-head">
-        <span class="release-version">v${release.version}</span>
-        ${release.version === currentVersion ? '<span class="release-current">当前版本</span>' : ''}
-        <span class="release-date">${release.date}</span>
-      </header>
-      <p class="release-summary">${release.summary}</p>
-      ${release.sections.map((section) => `
-        <section class="release-section">
-          <h3>${section.title}</h3>
-          <ul>${section.items.map((item) => `<li>${item}</li>`).join('')}</ul>
-        </section>`).join('')}
-    </article>`).join('');
+  savedRestReminder = preferences.restReminder ?? defaultRestReminder;
+  displayRestReminder(savedRestReminder);
 }
 
 function showError(message: string, error?: unknown): void {
@@ -321,13 +234,29 @@ async function loadSettings(): Promise<void> {
     return;
   }
   try {
-    const { preferences, autostart, gameMode: gameModeEnabled, macosInput, overFullscreen, profile, stats } =
-      await tauri.core.invoke<PetSettings>('get_pet_settings');
-    displayPreferences(preferences, autostart, overFullscreen, profile, stats);
+    const {
+      appVersion,
+      preferences,
+      autostart,
+      autostartGameMode: autostartGameModeEnabled,
+      gameMode: gameModeEnabled,
+      macosInput,
+      overFullscreen,
+      linuxInput,
+      profile,
+      stats,
+    } = await tauri.core.invoke<PetSettings>('get_pet_settings');
+    appVersionLabel.textContent = `当前版本 ${formatVersion(appVersion)}`;
+    currentGameMode = gameModeEnabled === true;
+    displayPreferences(preferences, overFullscreen, profile);
+    renderCompanion(profile, stats);
+    displayAutostart(autostart, autostartGameModeEnabled);
     displayMacosInput(macosInput);
     gameMode.hidden = gameModeEnabled === undefined;
     gameModeAction.hidden = gameModeEnabled === true;
     gameModeActive.hidden = gameModeEnabled !== true;
+    linuxInputStatus.hidden = linuxInput === undefined;
+    linuxInputStatus.textContent = linuxInput === undefined ? '' : linuxInputLabels[linuxInput];
     fields.disabled = false;
   } catch (error) {
     showError('读取设置失败。', error);
@@ -403,9 +332,15 @@ macosInputAction.addEventListener('click', () => {
 });
 
 function preferenceFor(input: EventTarget | null): PreferenceChange | undefined {
+  if (input === updateModeSelect && isUpdateMode(updateModeSelect.value)) {
+    return { kind: 'updateMode', value: updateModeSelect.value };
+  }
   if (input === deviceDirection) return { kind: 'devicesFacePet', value: deviceDirection.value === 'true' };
-  if (input === nickname) return { kind: 'nickname', value: nickname.value };
-  if (input === birthday) return { kind: 'birthday', value: birthday.value };
+  if (input === nicknameInput) return { kind: 'nickname', value: nicknameInput.value };
+  if (input === birthdayInput) return { kind: 'birthday', value: birthdayInput.value };
+  if (input === keyboardLayout && isKeyboardLayout(keyboardLayout.value)) {
+    return { kind: 'keyboardLayout', value: keyboardLayout.value };
+  }
   if (!(input instanceof HTMLInputElement)) return;
   switch (input.name) {
     case 'character':
@@ -414,6 +349,8 @@ function preferenceFor(input: EventTarget | null): PreferenceChange | undefined 
       return { kind: 'alwaysOnTop', value: input.checked };
     case 'keyProjection':
       return { kind: 'keyProjection', value: input.checked };
+    case 'overFullscreen':
+      return { kind: input.name, value: input.checked };
     case 'bubbleEnabled':
       return { kind: 'bubbleEnabled', value: input.checked };
     case 'comboEnabled':
@@ -424,24 +361,61 @@ function preferenceFor(input: EventTarget | null): PreferenceChange | undefined 
       return { kind: 'fishSound', value: input.checked };
     case 'fishAuto':
       return { kind: 'fishAuto', value: input.checked };
-    case 'autostart':
-    case 'overFullscreen':
-      return { kind: input.name, value: input.checked };
+    case 'tone':
+      return { kind: 'tone', value: input.value };
   }
 }
 
-async function savePreference(change: PreferenceChange): Promise<void> {
+async function updateAutostart(enabled: boolean, gameModeRequested: boolean): Promise<void> {
+  if (!tauri || autostartUpdating) {
+    displayAutostart(autostartEnabled, autostartGameMode);
+    return;
+  }
+  autostartUpdating = true;
+  autostartInput.disabled = true;
+  autostartGameModeInput.disabled = true;
+  const mayRequestElevation =
+    autostartGameMode !== undefined &&
+    !currentGameMode &&
+    (gameModeRequested || autostartGameMode === true);
+  showAutostartStatus(mayRequestElevation ? '正在请求 Windows 管理员权限…' : '');
+  try {
+    const result = await tauri.core.invoke<AutostartState>('set_autostart', {
+      enabled,
+      gameMode: gameModeRequested,
+    });
+    displayAutostart(result.enabled, result.gameMode);
+    showAutostartStatus('');
+    status.hidden = true;
+  } catch (error) {
+    displayAutostart(autostartEnabled, autostartGameMode);
+    showAutostartStatus(
+      typeof error === 'string' ? error : '更新开机自启动失败，请重试。',
+      'error',
+    );
+  } finally {
+    autostartUpdating = false;
+    autostartInput.disabled = false;
+    autostartGameModeInput.disabled = false;
+  }
+}
+
+autostartInput.addEventListener('change', () => {
+  void updateAutostart(autostartInput.checked, false);
+});
+
+autostartGameModeInput.addEventListener('change', () => {
+  void updateAutostart(true, autostartGameModeInput.checked);
+});
+
+async function savePreference(change: PreferenceChange): Promise<boolean> {
   try {
     await tauri?.core.invoke('set_pet_preference', { change });
     status.hidden = true;
-    autosave.textContent = '已保存';
-    autosave.dataset.state = 'saved';
-    window.setTimeout(() => {
-      autosave.textContent = '设置会自动保存';
-      delete autosave.dataset.state;
-    }, 1_500);
+    return true;
   } catch (error) {
     showError('保存设置失败。', error);
+    return false;
   }
 }
 
@@ -465,10 +439,90 @@ for (const { kind, input, output } of ranges) {
   });
 }
 
+updateCheckAction.addEventListener('click', () => {
+  void runUpdateCheck();
+});
+
+form.addEventListener('submit', (event) => event.preventDefault());
+form.addEventListener('change', (event) => {
+  if (event.target === restReminderEnabled || event.target === restReminderMinutes || event.target === restReminderCondition) {
+    if (event.target === restReminderMinutes && !restReminderMinutes.reportValidity()) {
+      restReminderMinutes.value = String(savedRestReminder.minutes);
+      return;
+    }
+    updateRestReminderOptions();
+    const revision = ++restReminderRevision;
+    const value: RestReminderPreferences = {
+      enabled: restReminderEnabled.checked,
+      minutes: Number.isInteger(restReminderMinutes.valueAsNumber) ? restReminderMinutes.valueAsNumber : savedRestReminder.minutes,
+      condition: restReminderCondition.value === 'interval' ? 'interval' : 'noFishing',
+    };
+    saving = saving.then(async () => {
+      if (await savePreference({ kind: 'restReminder', value })) savedRestReminder = value;
+      else if (revision === restReminderRevision) displayRestReminder(savedRestReminder);
+    });
+    return;
+  }
+  const change = preferenceFor(event.target);
+  if (!change) return;
+  saving = saving.then(async () => {
+    const ok = await savePreference(change);
+    if (ok && change.kind === 'updateMode' && change.value === 'auto') {
+      void runUpdateCheck();
+    }
+  });
+});
+
+void tauri?.window.getCurrentWindow().listen<PetPreferences>('pet-preferences', ({ payload }) => {
+  for (const input of form.querySelectorAll<HTMLInputElement>('input[type="radio"][name="character"]')) {
+    input.checked = input.value === payload.character;
+  }
+}).catch(console.error);
+
+function themeValue(): ThemeColors {
+  const value = {} as ThemeColors;
+  for (const [key, input] of Object.entries(themeInputs) as [keyof ThemeColors, HTMLInputElement][]) {
+    value[key] = input.value;
+  }
+  return value;
+}
+
+function renderAccessories(): void {
+  const profile = currentProfile;
+  const unlocked = profile ? unlockedLevel(profile.bestIntimacy ?? 0, profile.intimacy) : 1;
+  const level = levelFor(profile?.intimacy ?? 30);
+  accessoryLevel.textContent = `Lv.${level.level} ${level.name}`;
+  accessoryList.replaceChildren();
+  for (const item of accessories) {
+    const available = item.level <= unlocked;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'accessory-chip';
+    button.setAttribute('aria-pressed', String(currentAccessory === item.id));
+    button.disabled = !available;
+    const name = document.createElement('span');
+    name.className = 'acc-name';
+    name.textContent = item.name;
+    const requirement = document.createElement('span');
+    requirement.className = 'acc-req';
+    requirement.textContent = available
+      ? currentAccessory === item.id ? '佩戴中' : '可佩戴'
+      : `Lv.${item.level} 解锁`;
+    button.append(name, requirement);
+    button.addEventListener('click', () => {
+      if (!available) return;
+      currentAccessory = item.id;
+      renderAccessories();
+      saving = saving.then(async () => { await savePreference({ kind: 'accessory', value: item.id }); });
+    });
+    accessoryList.append(button);
+  }
+}
+
 for (const input of Object.values(themeInputs)) {
   input.addEventListener('input', () => {
     const value = themeValue();
-    saving = saving.then(() => savePreference({ kind: 'theme', value }));
+    saving = saving.then(async () => { await savePreference({ kind: 'theme', value }); });
   });
 }
 
@@ -476,23 +530,129 @@ themeReset.addEventListener('click', () => {
   for (const [key, input] of Object.entries(themeInputs) as [keyof ThemeColors, HTMLInputElement][]) {
     input.value = defaultTheme[key];
   }
-  saving = saving.then(() => savePreference({ kind: 'theme', value: { ...defaultTheme } }));
-  status.hidden = true;
+  saving = saving.then(async () => { await savePreference({ kind: 'theme', value: { ...defaultTheme } }); });
 });
 
-form.addEventListener('submit', (event) => event.preventDefault());
-form.addEventListener('change', (event) => {
-  const change = preferenceFor(event.target);
-  if (!change) return;
-  saving = saving.then(() => savePreference(change));
-});
+const changelogEl = document.querySelector<HTMLDivElement>('#changelog')!;
+changelogEl.innerHTML = changelog.map((release) => `
+  <article class="release-card${release.version === currentVersion ? ' current' : ''}">
+    <header class="release-head">
+      <span class="release-version">v${release.version}</span>
+      ${release.version === currentVersion ? '<span class="release-current">当前版本</span>' : ''}
+      <span class="release-date">${release.date}</span>
+    </header>
+    <p class="release-summary">${release.summary}</p>
+    ${release.sections.map((section) => `
+      <section class="release-section">
+        <h3>${section.title}</h3>
+        <ul>${section.items.map((item) => `<li>${item}</li>`).join('')}</ul>
+      </section>`).join('')}
+  </article>`).join('');
+
+
+function dayLabel(day: number): string {
+  const date = new Date(day * 86_400_000);
+  return `${date.getUTCMonth() + 1}月${date.getUTCDate()}日`;
+}
+
+function formatDuration(ms: number): string {
+  if (ms < 60_000) return `${Math.round(ms / 1000)} 秒`;
+  const minutes = Math.round(ms / 60_000);
+  if (minutes < 60) return `${minutes} 分钟`;
+  return `${(minutes / 60).toFixed(1)} 小时`;
+}
+
+interface TitleRule { name: string; kind: 'keys' | 'headRubs' | 'feeds' | 'fishingMs' | 'intimacy'; target: number; action: string; format: (n: number) => string; }
+const titleRules: TitleRule[] = [
+  { name: '第一杯奶茶', kind: 'feeds', target: 1, action: '投喂', format: (n) => `${n} 次` },
+  { name: '摸头学徒', kind: 'headRubs', target: 10, action: '摸头', format: (n) => `${n} 次` },
+  { name: '键盘新手', kind: 'keys', target: 100, action: '敲键', format: (n) => `${n} 次` },
+  { name: '摸鱼新手', kind: 'fishingMs', target: 60, action: '摸鱼', format: (n) => formatDuration(n * 1000) },
+  { name: '亲近', kind: 'intimacy', target: 50, action: '提升亲密度', format: (n) => `${n} 点` },
+  { name: '头号粉丝', kind: 'headRubs', target: 100, action: '摸头', format: (n) => `${n} 次` },
+  { name: '投喂小能手', kind: 'feeds', target: 10, action: '投喂', format: (n) => `${n} 次` },
+  { name: '摸鱼熟练工', kind: 'fishingMs', target: 600, action: '摸鱼', format: (n) => formatDuration(n * 1000) },
+  { name: '键帽常客', kind: 'keys', target: 1000, action: '敲键', format: (n) => `${n} 次` },
+  { name: '要好', kind: 'intimacy', target: 70, action: '提升亲密度', format: (n) => `${n} 点` },
+  { name: '投喂达人', kind: 'feeds', target: 30, action: '投喂', format: (n) => `${n} 次` },
+  { name: '摸头大师', kind: 'headRubs', target: 500, action: '摸头', format: (n) => `${n} 次` },
+  { name: '摸鱼王', kind: 'fishingMs', target: 3600, action: '摸鱼', format: (n) => formatDuration(n * 1000) },
+  { name: '卷王', kind: 'keys', target: 10_000, action: '敲键', format: (n) => `${n} 次` },
+  { name: '形影不离', kind: 'intimacy', target: 90, action: '提升亲密度', format: (n) => `${n} 点` },
+];
+
+function renderCompanion(profile?: PetProfile, stats?: PetStats): void {
+  if (!profile) { companionSummary.hidden = true; return; }
+  companionSummary.hidden = false;
+  const today = stats?.today ?? { keys: 0, headRubs: 0, cheekPinches: 0, boops: 0, feeds: 0, fishingSessions: 0, fishingMs: 0, fishCaught: 0 };
+  const total = stats?.total ?? today;
+  const intimacy = Math.max(0, Math.min(100, profile.intimacy));
+  const level = levelFor(intimacy);
+  const mood = intimacy < 30 ? '低落' : intimacy >= 70 ? '开心' : '一般';
+  const first = profile.firstSeenDay != null ? dayLabel(profile.firstSeenDay) : '未知';
+  const span = profile.firstSeenDay != null ? Math.max(1, localDayNumber() - profile.firstSeenDay + 1) : 1;
+  const wishLabels = { headRubs: ['摸摸头', 5, '次'], feed: ['投喂', 1, '次'], fishing: ['摸鱼', 60, '秒'], keys: ['敲键', 300, '次'] } as const;
+  const wish = profile.wishKind ? wishLabels[profile.wishKind] : null;
+  const wishValue = wish ? (profile.wishDone ? wish[1] : Math.min(wish[1], profile.wishKind === 'fishing' ? Math.round(today.fishingMs / 1000) : profile.wishKind === 'headRubs' ? today.headRubs : profile.wishKind === 'feed' ? today.feeds : today.keys)) : 0;
+  const valueOf = (r: TitleRule) => r.kind === 'keys' ? total.keys : r.kind === 'headRubs' ? total.headRubs : r.kind === 'feeds' ? total.feeds : r.kind === 'fishingMs' ? Math.round(total.fishingMs / 1000) : intimacy;
+  let current = '初次见面'; let currentRatio = 0; let nextRule: TitleRule | undefined; let nextRatio = -1;
+  for (const rule of titleRules) {
+    const ratio = valueOf(rule) / rule.target;
+    if (ratio >= 1) { if (ratio > currentRatio) { currentRatio = ratio; current = rule.name; } }
+    else if (ratio > nextRatio) { nextRatio = ratio; nextRule = rule; }
+  }
+  const nextHint = nextRule ? `再${nextRule.action} ${nextRule.format(Math.max(1, Math.ceil(nextRule.target - valueOf(nextRule))))} → 「${nextRule.name}」` : '已解锁全部称号';
+  companionSummary.innerHTML = `
+    <div class="companion-hero">
+      <div class="companion-hero-top"><span>Lv.${level.level} ${level.name} · 亲密度 <strong>${intimacy}</strong>/100</span><span class="companion-mood">心情：${mood}</span></div>
+      <div class="companion-bar"><i style="width:${intimacy}%"></i></div>
+      <div class="companion-meta">初识 ${first} · 陪伴第 ${span} 天 · 连续陪伴 ${profile.checkinStreak} 天（最佳 ${profile.bestStreak} 天）<br>连续投喂 ${profile.feedStreak} 天 · 累计投喂 ${profile.totalFeeds} 次</div>
+    </div>
+    ${wish ? `<div class="companion-card"><div class="companion-card-head"><span>今日愿望</span><span class="companion-badge${profile.wishDone ? ' done' : ''}">${profile.wishDone ? '已达成' : '进行中'}</span></div><div class="companion-wish-label">${wish[0]} ${wish[1]} ${wish[2]}</div><div class="companion-bar wish"><i style="width:${Math.round((wishValue / wish[1]) * 100)}%"></i></div><div class="companion-hint">${wishValue}/${wish[1]} · 完成 +5 亲密度</div></div>` : ''}
+    <div class="companion-stats-grid">
+      <div><span>敲键</span><strong>${today.keys}</strong></div>
+      <div><span>摸头</span><strong>${today.headRubs}</strong></div>
+      <div><span>投喂</span><strong>${today.feeds}</strong></div>
+      <div><span>摸鱼</span><strong>${formatDuration(today.fishingMs)}</strong></div>
+    </div>
+    <div class="companion-title-row"><span class="title-badge">🏅 ${current}</span><span class="title-next">${nextHint}</span></div>`;
+}
+
+const tabButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('.settings-tabs [role="tab"]'));
+const tabPanels = Array.from(document.querySelectorAll<HTMLElement>('section[data-tab]'));
+const tabIds = new Set(tabButtons.map((button) => button.dataset.tab ?? ''));
+
+function activateTab(tab: string, updateHash = true): void {
+  const target = tabIds.has(tab) ? tab : 'appearance';
+  for (const button of tabButtons) {
+    const active = button.dataset.tab === target;
+    button.setAttribute('aria-selected', String(active));
+    button.tabIndex = active ? 0 : -1;
+  }
+  for (const panel of tabPanels) {
+    panel.hidden = panel.dataset.tab !== target;
+  }
+  if (updateHash && location.hash !== `#${target}`) {
+    history.replaceState(null, '', `#${target}`);
+  }
+  const form = document.querySelector<HTMLFormElement>('#settings');
+  if (form) form.scrollTop = 0;
+  window.scrollTo(0, 0);
+}
+
+for (const button of tabButtons) {
+  button.addEventListener('click', () => activateTab(button.dataset.tab ?? 'appearance'));
+  button.addEventListener('keydown', (event) => {
+    if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
+    event.preventDefault();
+    const index = tabButtons.indexOf(button);
+    const step = event.key === 'ArrowRight' ? 1 : -1;
+    const next = tabButtons[(index + step + tabButtons.length) % tabButtons.length];
+    activateTab(next.dataset.tab ?? 'appearance');
+    next.focus();
+  });
+}
+window.addEventListener('hashchange', () => activateTab(location.hash.slice(1) || 'appearance', false));
+activateTab(location.hash.slice(1) || 'appearance', false);
 
 void loadSettings();
-void tauri?.core.invoke<string>('app_version')
-  .then((version) => {
-    appVersion.textContent = `v${version}`;
-  })
-  .catch(() => {
-    appVersion.textContent = '';
-  });
-renderChangelog();

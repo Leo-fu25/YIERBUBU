@@ -16,7 +16,7 @@ use objc2_core_graphics::{
 use serde::Serialize;
 use tauri::{AppHandle, Manager};
 
-use super::PetAction;
+use super::{MouseButton, PetAction};
 use crate::desktop::Desktop;
 
 const MOUSE_INTERVAL: Duration = Duration::from_millis(16);
@@ -44,6 +44,10 @@ const OBSERVED_EVENTS: [CGEventType; 14] = [
 thread_local! {
     // Setup, synchronous Tauri commands, and the tap all use the main run loop.
     static TAP: RefCell<Option<EventTap>> = const { RefCell::new(None) };
+    // No tap can mean either a failed creation or a deliberate pause/exit.
+    static LISTEN_REQUESTED: Cell<bool> = const { Cell::new(false) };
+    // A deferred retry must not recreate a tap while this session is inactive.
+    static SESSION_INACTIVE: Cell<bool> = const { Cell::new(false) };
 }
 
 #[derive(Serialize)]
@@ -90,9 +94,33 @@ pub fn request_permission() {
 }
 
 pub fn sync(app: &AppHandle, paused: bool) -> InputStatus {
+    LISTEN_REQUESTED.set(!paused);
+    let status = sync_tap(app, paused, false);
+    if matches!(status, InputStatus::Unavailable) {
+        // Startup and enabling input can also race the session becoming ready.
+        unsafe { schedule_pet_input_retry() };
+    }
+    status
+}
+
+pub fn set_session_active(app: &AppHandle, active: bool) {
+    SESSION_INACTIVE.set(!active);
+    if !active && TAP.take().is_some() {
+        PetAction::Reset.emit(app);
+    }
+}
+
+// Only temporary creation failures warrant a retry. Never request permission
+// or undo a pause/shutdown while a deferred check is queued.
+pub fn resume(app: &AppHandle, after_wake: bool) -> bool {
+    LISTEN_REQUESTED.get() && matches!(sync_tap(app, false, after_wake), InputStatus::Unavailable)
+}
+
+fn sync_tap(app: &AppHandle, paused: bool, after_wake: bool) -> InputStatus {
+    let paused = paused || SESSION_INACTIVE.get();
     let permission = listen_api(c"CGPreflightListenEventAccess");
     if paused || permission != Some(true) {
-        if stop() {
+        if TAP.take().is_some() {
             PetAction::Reset.emit(app);
         }
         return match permission {
@@ -103,13 +131,24 @@ pub fn sync(app: &AppHandle, paused: bool) -> InputStatus {
     }
 
     let running = TAP.with_borrow(|tap| {
-        tap.as_ref()
-            .is_some_and(|tap| tap.port.is_valid() && CGEvent::tap_is_enabled(&tap.port))
+        tap.as_ref().is_some_and(|tap| {
+            if !tap.port.is_valid() || !CGEvent::tap_is_enabled(&tap.port) {
+                return false;
+            }
+            if after_wake {
+                // A key-up or the end of a drag may have occurred while asleep.
+                tap.state.reset_mouse();
+            }
+            true
+        })
     });
     if running {
+        if after_wake {
+            PetAction::Reset.emit(app);
+        }
         return InputStatus::Running;
     }
-    if stop() {
+    if TAP.take().is_some() {
         PetAction::Reset.emit(app);
     }
     let tap = EventTap::new(app.clone());
@@ -122,14 +161,15 @@ pub fn sync(app: &AppHandle, paused: bool) -> InputStatus {
     }
 }
 
-pub fn stop() -> bool {
-    TAP.take().is_some()
+pub fn stop() {
+    LISTEN_REQUESTED.set(false);
+    TAP.take();
 }
 
 struct EventTap {
     port: CFRetained<CFMachPort>,
     source: CFRetained<CFRunLoopSource>,
-    _state: Box<CallbackState>,
+    state: Box<CallbackState>,
 }
 
 impl EventTap {
@@ -162,7 +202,7 @@ impl EventTap {
         let tap = Self {
             port,
             source,
-            _state: state,
+            state,
         };
         run_loop.add_source(Some(&tap.source), unsafe { kCFRunLoopCommonModes });
         CGEvent::tap_enable(&tap.port, true);
@@ -177,8 +217,10 @@ impl Drop for EventTap {
     }
 }
 
-// CoreGraphics can call the tap without an event when it reports that the tap was disabled.
 extern "C" {
+    // AppKit coalesces requests on the main run loop.
+    fn schedule_pet_input_retry();
+    // CoreGraphics can call the tap without an event when it reports that the tap was disabled.
     fn CGEventTapCreate(
         location: CGEventTapLocation,
         placement: CGEventTapPlacement,
@@ -205,12 +247,20 @@ unsafe extern "C" fn tap_callback(
         CGEventType::TapDisabledByTimeout | CGEventType::TapDisabledByUserInput => {
             state.reset_mouse();
             PetAction::Reset.emit(&state.app);
-            if listen_api(c"CGPreflightListenEventAccess") == Some(true) {
-                TAP.with_borrow(|tap| {
-                    if let Some(tap) = tap.as_ref().filter(|tap| tap.port.is_valid()) {
+            let resumed = listen_api(c"CGPreflightListenEventAccess") == Some(true)
+                && TAP.with_borrow(|tap| {
+                    tap.as_ref().is_some_and(|tap| {
+                        if !tap.port.is_valid() {
+                            return false;
+                        }
                         CGEvent::tap_enable(&tap.port, true);
-                    }
+                        CGEvent::tap_is_enabled(&tap.port)
+                    })
                 });
+            if !resumed {
+                // Recheck even on revocation. Dropping a disabled tap here
+                // would free the callback state that is still borrowed.
+                unsafe { schedule_pet_input_retry() };
             }
         }
         _ => {
@@ -258,11 +308,27 @@ impl CallbackState {
                     self.flush_mouse(now);
                 }
             }
-            CGEventType::ScrollWheel
-            | CGEventType::LeftMouseDown
+            CGEventType::ScrollWheel => {
+                self.flush_mouse(Instant::now());
+            }
+            CGEventType::LeftMouseDown
             | CGEventType::RightMouseDown
             | CGEventType::OtherMouseDown => {
                 self.flush_mouse(Instant::now());
+                if let Some(button) = mouse_button(event_type, event) {
+                    PetAction::MouseButton { button, down: true }.emit(&self.app);
+                }
+            }
+            CGEventType::LeftMouseUp | CGEventType::RightMouseUp | CGEventType::OtherMouseUp => {
+                if let Some(button) = mouse_button(event_type, event) {
+                    PetAction::MouseButton {
+                        button,
+                        down: false,
+                    }
+                    .emit(&self.app);
+                } else {
+                    PetAction::Activity.emit(&self.app);
+                }
             }
             _ => PetAction::Activity.emit(&self.app),
         }
@@ -316,6 +382,20 @@ impl CallbackState {
     fn reset_mouse(&self) {
         self.mouse_delta.set((0.0, 0.0));
         self.last_mouse.set(None);
+    }
+}
+
+fn mouse_button(event_type: CGEventType, event: &CGEvent) -> Option<MouseButton> {
+    match event_type {
+        CGEventType::LeftMouseDown | CGEventType::LeftMouseUp => Some(MouseButton::Left),
+        CGEventType::RightMouseDown | CGEventType::RightMouseUp => Some(MouseButton::Right),
+        CGEventType::OtherMouseDown | CGEventType::OtherMouseUp
+            if CGEvent::integer_value_field(Some(event), CGEventField::MouseEventButtonNumber)
+                == 2 =>
+        {
+            Some(MouseButton::Middle)
+        }
+        _ => None,
     }
 }
 
@@ -388,6 +468,7 @@ fn key_code(key: i64) -> Option<&'static str> {
         0x2f => "Period",
         0x30 => "Tab",
         0x31 => "Space",
+        0x32 => "Backquote",
         0x33 => "Backspace",
         0x35 => "Escape",
         0x36 => "MetaRight",
@@ -400,7 +481,48 @@ fn key_code(key: i64) -> Option<&'static str> {
         0x3d => "AltRight",
         0x3e => "ControlRight",
         0x3f => "Fn",
+        0x41 => "NumpadDecimal",
+        0x43 => "NumpadMultiply",
+        0x45 => "NumpadAdd",
+        0x47 => "NumLock",
+        0x48 => "AudioVolumeUp",
+        0x49 => "AudioVolumeDown",
+        0x4a => "AudioVolumeMute",
+        0x4b => "NumpadDivide",
         0x4c => "NumpadEnter",
+        0x4e => "NumpadSubtract",
+        0x52 => "Numpad0",
+        0x53 => "Numpad1",
+        0x54 => "Numpad2",
+        0x55 => "Numpad3",
+        0x56 => "Numpad4",
+        0x57 => "Numpad5",
+        0x58 => "Numpad6",
+        0x59 => "Numpad7",
+        0x5b => "Numpad8",
+        0x5c => "Numpad9",
+        0x60 => "F5",
+        0x61 => "F6",
+        0x62 => "F7",
+        0x63 => "F3",
+        0x64 => "F8",
+        0x65 => "F9",
+        0x67 => "F11",
+        0x69 => "PrintScreen",
+        0x6b => "ScrollLock",
+        0x6d => "F10",
+        0x6e => "ContextMenu",
+        0x6f => "F12",
+        0x71 => "Pause",
+        0x72 => "Insert",
+        0x73 => "Home",
+        0x74 => "PageUp",
+        0x75 => "Delete",
+        0x76 => "F4",
+        0x77 => "End",
+        0x78 => "F2",
+        0x79 => "PageDown",
+        0x7a => "F1",
         0x7b => "ArrowLeft",
         0x7c => "ArrowRight",
         0x7d => "ArrowDown",

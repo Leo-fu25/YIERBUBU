@@ -23,9 +23,6 @@ const staticArtworkOffsetY = 0.2;
 const holdPawOffsetY = 0.14;
 
 const head = new Path2D('M 13 60 C 3 50 5 32 25 32 L 40 34 C 68 14 109 15 131 22 C 142 9 164 16 163 42 C 183 57 185 88 184 108 C 196 139 173 165 129 168 C 96 171 43 181 23 150 C 7 135 7 83 13 60 Z');
-// 小鱼的可点击区域（原摸鱼坐标系，随镜像变换映射到场景）。
-const fishHit = new Path2D();
-fishHit.ellipse(122, 168, 48, 27, 0, 0, Math.PI * 2);
 const fishingScale = 1.68;
 const fishingX = 75;
 const fishingY = 34;
@@ -677,6 +674,9 @@ function drawMoyuTitle(ctx: CanvasRenderingContext2D, opacity: number, variant: 
   ctx.restore();
 }
 
+const fishHit = new Path2D();
+fishHit.ellipse(122, 168, 48, 27, 0, 0, Math.PI * 2);
+
 export function drawFishingFrame(
   ctx: CanvasRenderingContext2D,
   character: Character,
@@ -716,9 +716,13 @@ export function drawFishingFrame(
   return { path: head, fish: fishHit, transform };
 }
 
+export function deskBackY(x: number): number {
+  return fishingY + (177 + 40 * x / 600) * fishingScale;
+}
+
 export function clipAboveDesk(ctx: CanvasRenderingContext2D): void {
-  const left = fishingY + 177 * fishingScale;
-  const right = fishingY + 217 * fishingScale;
+  const left = deskBackY(0);
+  const right = deskBackY(600);
   ctx.beginPath();
   ctx.moveTo(0, -160);
   ctx.lineTo(600, -160);
