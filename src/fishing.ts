@@ -674,6 +674,9 @@ function drawMoyuTitle(ctx: CanvasRenderingContext2D, opacity: number, variant: 
   ctx.restore();
 }
 
+const fishHit = new Path2D();
+fishHit.ellipse(122, 168, 48, 27, 0, 0, Math.PI * 2);
+
 export function drawFishingFrame(
   ctx: CanvasRenderingContext2D,
   character: Character,
@@ -710,7 +713,7 @@ export function drawFishingFrame(
 
   // 5. 左侧竖排「摸鱼中…」双帧抖动童趣手写字（带白边）
   drawMoyuTitle(ctx, titleOpacity, titleVariant);
-  return { path: head, transform };
+  return { path: head, fish: fishHit, transform };
 }
 
 export function deskBackY(x: number): number {

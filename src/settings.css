@@ -474,3 +474,167 @@ h2 {
 .companion-title-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: #725347; font-size: 12px; }
 .title-badge { padding: 3px 10px; border-radius: 999px; background: #fff3d6; color: #8a6116; font-size: 12px; font-weight: 650; }
 .title-next { color: #8a6a5c; }
+
+/* ---- 设置页 UI 优化：标签页 + 卡片化 ---- */
+:root {
+  background: linear-gradient(180deg, #fbf6f3 0%, #f6efea 100%);
+}
+
+main {
+  width: min(100%, 560px);
+  padding: 22px 20px 32px;
+}
+
+.settings-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.settings-head h1 {
+  margin: 0;
+  font-size: 22px;
+  letter-spacing: -0.01em;
+}
+
+.settings-subtitle {
+  color: #a08a7f;
+  font-size: 12px;
+}
+
+.settings-tabs {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  gap: 4px;
+  margin: 0 -4px 14px;
+  padding: 6px;
+  border: 1px solid #eedfd7;
+  border-radius: 14px;
+  background: rgba(255, 253, 250, .92);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 6px 18px rgba(118, 76, 56, .06);
+}
+
+.settings-tabs [role="tab"] {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 8px 4px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: #8a6a5c;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background .16s ease, color .16s ease, box-shadow .16s ease;
+}
+
+.settings-tabs [role="tab"]:hover {
+  color: #5f4034;
+  background: #faf0eb;
+}
+
+.settings-tabs [role="tab"][aria-selected="true"] {
+  background: linear-gradient(135deg, #fde6ee, #fbd3df);
+  color: #a23e5a;
+  box-shadow: 0 2px 8px rgba(176, 74, 99, .16), inset 0 0 0 1px rgba(176, 74, 99, .15);
+}
+
+.settings-tabs [role="tab"]:focus-visible,
+.ghost-button:focus-visible,
+.accessory-chip:focus-visible,
+button:focus-visible {
+  outline: 2px solid #b04a63;
+  outline-offset: 2px;
+}
+
+section[data-tab] {
+  padding: 14px 16px 10px;
+  border: 1px solid #eedfd7;
+  border-radius: 14px;
+  background: #fffdfa;
+  box-shadow: 0 8px 22px rgba(118, 76, 56, .05);
+}
+
+section[data-tab] + section[data-tab] {
+  margin-top: 12px;
+}
+
+section[hidden] {
+  display: none !important;
+}
+
+section h2 {
+  margin: 0 0 4px;
+  color: #725347;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+#settings-fields {
+  gap: 0;
+}
+
+.switch-row {
+  align-items: center;
+}
+
+.text-row input[type="text"],
+.switch-row select,
+.switch-row input[type="number"],
+.rest-reminder-minutes input {
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+
+.text-row input[type="text"]:focus,
+.switch-row select:focus,
+.switch-row input[type="number"]:focus,
+.switch-row input[type="checkbox"]:focus-visible,
+.switch-row input[type="radio"]:focus-visible,
+.choice-row input:focus-visible + span {
+  outline: none;
+  border-color: #d6889e;
+  box-shadow: 0 0 0 3px rgba(214, 136, 158, .18);
+}
+
+.range-row input[type="range"] {
+  accent-color: #d6889e;
+}
+
+.switch-row input[type="checkbox"] {
+  accent-color: #b04a63;
+  width: 18px;
+  height: 18px;
+  cursor: pointer;
+}
+
+.choice-row input[type="radio"] {
+  accent-color: #b04a63;
+}
+
+.choices label span {
+  transition: all .15s ease;
+}
+
+.companion-summary {
+  margin-top: 6px;
+  padding-top: 10px;
+  border-top: 1px solid #f0e4dd;
+}
+
+.theme-grid label {
+  padding: 4px 0;
+}
+
+@media (max-width: 420px) {
+  main { padding: 16px 12px 26px; }
+  .settings-tabs [role="tab"] { font-size: 12px; padding: 8px 2px; }
+  .theme-grid { grid-template-columns: 1fr; }
+}

@@ -618,4 +618,41 @@ function renderCompanion(profile?: PetProfile, stats?: PetStats): void {
     <div class="companion-title-row"><span class="title-badge">🏅 ${current}</span><span class="title-next">${nextHint}</span></div>`;
 }
 
+const tabButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('.settings-tabs [role="tab"]'));
+const tabPanels = Array.from(document.querySelectorAll<HTMLElement>('section[data-tab]'));
+const tabIds = new Set(tabButtons.map((button) => button.dataset.tab ?? ''));
+
+function activateTab(tab: string, updateHash = true): void {
+  const target = tabIds.has(tab) ? tab : 'appearance';
+  for (const button of tabButtons) {
+    const active = button.dataset.tab === target;
+    button.setAttribute('aria-selected', String(active));
+    button.tabIndex = active ? 0 : -1;
+  }
+  for (const panel of tabPanels) {
+    panel.hidden = panel.dataset.tab !== target;
+  }
+  if (updateHash && location.hash !== `#${target}`) {
+    history.replaceState(null, '', `#${target}`);
+  }
+  const form = document.querySelector<HTMLFormElement>('#settings');
+  if (form) form.scrollTop = 0;
+  window.scrollTo(0, 0);
+}
+
+for (const button of tabButtons) {
+  button.addEventListener('click', () => activateTab(button.dataset.tab ?? 'appearance'));
+  button.addEventListener('keydown', (event) => {
+    if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
+    event.preventDefault();
+    const index = tabButtons.indexOf(button);
+    const step = event.key === 'ArrowRight' ? 1 : -1;
+    const next = tabButtons[(index + step + tabButtons.length) % tabButtons.length];
+    activateTab(next.dataset.tab ?? 'appearance');
+    next.focus();
+  });
+}
+window.addEventListener('hashchange', () => activateTab(location.hash.slice(1) || 'appearance', false));
+activateTab(location.hash.slice(1) || 'appearance', false);
+
 void loadSettings();

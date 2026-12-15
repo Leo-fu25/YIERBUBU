@@ -288,6 +288,10 @@ async function startBearScene(
   heartLayer.className = 'heart-layer';
   heartLayer.setAttribute('aria-hidden', 'true');
   stage.append(heartLayer);
+  const fishBadge = document.createElement('div');
+  fishBadge.className = 'fish-badge';
+  fishBadge.hidden = true;
+  stage.append(fishBadge);
   const projectionControl = document.querySelector<HTMLInputElement>('#pet-key-projection')!;
   const layoutControl = document.querySelector<HTMLSelectElement>('#pet-keyboard-layout');
   const projectionLayer = document.querySelector<HTMLDivElement>('#key-projections')!;
@@ -331,6 +335,10 @@ async function startBearScene(
   const gaze = { x: 0, y: 0 };
   let gazeTarget = { x: 0, y: 0 };
   let lastHeadTapAt = -Infinity;
+  let fishAuto = false;
+  let fishSound = true;
+  let fishToday = 0;
+  let fishAudio: AudioContext | null = null;
   let comboEnabled = true;
   let comboCount = 0;
   let lastComboAt = -Infinity;
@@ -432,6 +440,9 @@ async function startBearScene(
       applyAccessory(settings.preferences.accessory ?? 'none');
       comboEnabled = settings.preferences.comboEnabled !== false;
       hourlyChime = settings.preferences.hourlyChime !== false;
+      fishAuto = settings.preferences.fishAuto === true;
+      fishSound = settings.preferences.fishSound !== false;
+      fishToday = settings.stats?.today.fishCaught ?? 0;
       petProfile = settings.profile ?? null;
       todayStatsBase = settings.stats?.today ? { ...settings.stats.today } : zeroCounters();
       lastLevel = levelFor(settings.profile?.intimacy ?? 30).level;
@@ -1763,6 +1774,55 @@ async function startBearScene(
     return hitTestHead(headHitArea?.ear, point);
   }
 
+  function isOnFish(point: MousePosition): boolean {
+    return hitTestHead(headHitArea?.fish, point);
+  }
+
+  function playKnockSound(auto: boolean): void {
+    if (!fishSound) return;
+    try {
+      fishAudio ??= new AudioContext();
+      if (fishAudio.state === 'suspended') void fishAudio.resume();
+      const now = fishAudio.currentTime;
+      const osc = fishAudio.createOscillator();
+      const gain = fishAudio.createGain();
+      osc.type = auto ? 'sine' : 'triangle';
+      osc.frequency.setValueAtTime(auto ? 360 : 440, now);
+      osc.frequency.exponentialRampToValueAtTime(auto ? 200 : 180, now + 0.08);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(auto ? 0.06 : 0.16, now + 0.008);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.09);
+      osc.connect(gain).connect(fishAudio.destination);
+      osc.start(now);
+      osc.stop(now + 0.1);
+    } catch (error) {
+      console.error('播放摸鱼音效失败', error);
+    }
+  }
+
+  function updateFishBadge(): void {
+    const active = activeIdle?.kind === 'fishing' && exitStartedAt === null;
+    fishBadge.hidden = !active;
+    if (active) fishBadge.textContent = `今日鱼 ${fishToday}`;
+  }
+
+  function catchFish(auto: boolean): void {
+    if (activeIdle?.kind !== 'fishing' || exitStartedAt !== null) return;
+    const now = performance.now();
+    statsDelta.fishCaught += 1;
+    statsDelta.fishingMs += auto ? 1_000 : 0;
+    fishToday += 1;
+    bumpCombo(now);
+    playKnockSound(auto);
+    speech.say('catch', { force: true, durationMs: 1_200 });
+    updateFishBadge();
+    if (tauri) {
+      void tauri.core.invoke<PetProfile>('record_care', { todayDay: localDayNumber(), action: 'fishingCatch' })
+        .then((profile) => { applyProfile(profile); maybeCompleteWish(); })
+        .catch((error: unknown) => console.error('记录摸鱼失败', error));
+    }
+  }
+
   function boop(reason: 'boop' | 'ear'): void {
     statsDelta.boops += 1;
     speech.say(reason, { force: true });
@@ -1852,6 +1912,12 @@ async function startBearScene(
         statsDelta.cheekPinches += 1;
         spawnHeart();
         updateSceneLabel();
+        scheduleMotion();
+      } else if (event.isPrimary && event.pointerType === 'mouse' && isOnFish(point)) {
+        cadence.input();
+        resetMouseButtons();
+        clearMouseClickEffects(80);
+        catchFish(false);
         scheduleMotion();
       } else if (event.isPrimary && event.pointerType === 'mouse' && isOnEar(point)) {
         cadence.input();
@@ -1992,6 +2058,8 @@ async function startBearScene(
       comboEnabled = payload.comboEnabled !== false;
       hourlyChime = payload.hourlyChime !== false;
       if (!comboEnabled) comboLayer.hidden = true;
+      fishAuto = payload.fishAuto === true;
+      fishSound = payload.fishSound !== false;
       if (payload.bubbleEnabled === false) speech.hide();
       scheduleMotion();
       if (workstation.devicesFacePet !== payload.devicesFacePet) {
@@ -2150,6 +2218,10 @@ async function startBearScene(
   window.addEventListener('resize', resizeCanvas);
   restartRestTimer(performance.now());
   window.setInterval(flushStats, 30_000);
+  window.setInterval(() => {
+    if (fishAuto && activeIdle?.kind === 'fishing' && exitStartedAt === null) catchFish(true);
+    updateFishBadge();
+  }, 1_000);
   window.addEventListener('pagehide', flushStats);
   updateSceneLabel();
   resizeCanvas();

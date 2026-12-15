@@ -7,10 +7,20 @@
   </head>
   <body>
     <main>
-      <h1>桌宠设置</h1>
+      <header class="settings-head">
+        <h1>桌宠设置</h1>
+        <span class="settings-subtitle">一二和布布 · 陪伴定制版</span>
+      </header>
+      <nav class="settings-tabs" role="tablist" aria-label="设置分类">
+        <button type="button" role="tab" data-tab="appearance" aria-selected="true">外观</button>
+        <button type="button" role="tab" data-tab="companion" aria-selected="false">陪伴</button>
+        <button type="button" role="tab" data-tab="interaction" aria-selected="false">交互</button>
+        <button type="button" role="tab" data-tab="window" aria-selected="false">窗口</button>
+        <button type="button" role="tab" data-tab="updates" aria-selected="false">更新</button>
+      </nav>
       <form id="settings">
         <fieldset id="settings-fields" disabled>
-          <section id="update-section" aria-labelledby="update-title">
+          <section id="update-section" aria-labelledby="update-title" data-tab="updates">
             <h2 id="update-title">版本与更新</h2>
             <div class="switch-row">
               <span id="app-version">当前版本</span>
@@ -26,7 +36,7 @@
               </select>
             </label>
           </section>
-          <section aria-labelledby="appearance-title">
+          <section aria-labelledby="appearance-title" data-tab="appearance">
             <h2 id="appearance-title">外观</h2>
             <fieldset class="choice-row">
               <legend>角色</legend>
@@ -34,7 +44,7 @@
                 <label><input type="radio" name="character" value="一二"><span>一二</span></label>
                 <label><input type="radio" name="character" value="布布"><span>布布</span></label>
               </div>
-              <section aria-labelledby="changelog-title">
+              <section aria-labelledby="changelog-title" data-tab="updates">
             <h2 id="changelog-title">更新记录</h2>
             <div id="changelog" class="changelog"></div>
           </section>
@@ -56,7 +66,7 @@
               <div class="range-limits" aria-hidden="true"><span>10%</span><span>100%</span></div>
             </div>
           </section>
-          <section aria-labelledby="companion-title">
+          <section aria-labelledby="companion-title" data-tab="companion">
             <h2 id="companion-title">陪伴</h2>
             <label class="text-row">称呼
               <input type="text" id="nickname" name="nickname" maxlength="16" placeholder="怎么称呼你？" autocomplete="off" spellcheck="false">
@@ -81,7 +91,7 @@
             </div>
             <div id="accessory-list" class="accessory-list"></div>
           </section>
-          <section aria-labelledby="theme-title">
+          <section aria-labelledby="theme-title" data-tab="appearance">
             <div class="card-head">
               <h2 id="theme-title">配色</h2>
               <button type="button" id="theme-reset" class="ghost-button">恢复默认</button>
@@ -97,7 +107,7 @@
               <label>布布光柱<input type="color" id="theme-bubu-beam"></label>
             </div>
           </section>
-          <section aria-labelledby="window-title">
+          <section aria-labelledby="window-title" data-tab="window">
             <h2 id="window-title">窗口</h2>
             <label class="switch-row">始终置顶<input type="checkbox" name="alwaysOnTop"></label>
             <div id="macos-over-fullscreen" hidden>
@@ -109,7 +119,7 @@
             </div>
             <p id="autostart-status" role="status"></p>
           </section>
-          <section id="game-mode" aria-labelledby="game-mode-label" hidden>
+          <section id="game-mode" aria-labelledby="game-mode-label" hidden data-tab="window">
             <div class="switch-row">
               <h2 id="game-mode-label">游戏模式</h2>
               <button type="button" id="game-mode-action" aria-labelledby="game-mode-label game-mode-action">开启</button>
@@ -117,7 +127,7 @@
             </div>
             <p id="game-mode-status" role="status"></p>
           </section>
-          <section aria-labelledby="interaction-title">
+          <section aria-labelledby="interaction-title" data-tab="interaction">
             <h2 id="interaction-title">交互</h2>
             <label class="switch-row">按键投影<input type="checkbox" name="keyProjection"></label>
             <label class="switch-row">连击特效<input type="checkbox" name="comboEnabled"></label>
@@ -149,7 +159,7 @@
             </div>
             <p id="linux-input-status" role="status" hidden></p>
           </section>
-          <section aria-labelledby="rest-reminder-title">
+          <section aria-labelledby="rest-reminder-title" data-tab="interaction">
             <h2 id="rest-reminder-title">休息提醒</h2>
             <label class="switch-row">开启休息提醒<input type="checkbox" id="rest-reminder-enabled"></label>
             <fieldset id="rest-reminder-options" disabled>
