@@ -235,7 +235,7 @@ impl XInputConnection {
                 }
             }
             if enabled && mouse_activity && last_mouse.elapsed() >= MOUSE_INTERVAL {
-                PetAction::Mouse { dx: mouse.0, dy: mouse.1 }.emit(app);
+                PetAction::Mouse { dx: mouse.0, dy: mouse.1, cursor: None }.emit(app);
                 mouse = (0.0, 0.0);
                 mouse_activity = false;
                 last_mouse = Instant::now();

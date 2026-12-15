@@ -68,7 +68,7 @@ const restReminderAnnouncement = '休息时间到';
 
 type PetAction =
   | { kind: 'key' | 'backgroundKey'; code: string; down: boolean }
-  | { kind: 'mouse'; dx: number; dy: number }
+  | { kind: 'mouse'; dx: number; dy: number; cursor?: { x: number; y: number } | null }
   | { kind: 'mouseButton'; button: MouseButton; down: boolean }
   | { kind: 'activity' }
   | { kind: 'reset' };
@@ -328,6 +328,8 @@ async function startBearScene(
   };
   let character = syncCharacter();
   let lastLevel = 1;
+  const gaze = { x: 0, y: 0 };
+  let gazeTarget = { x: 0, y: 0 };
   let comboEnabled = true;
   let comboCount = 0;
   let lastComboAt = -Infinity;
@@ -997,6 +999,8 @@ async function startBearScene(
 
   function drawFrame(): void {
     const now = performance.now();
+    gaze.x += (gazeTarget.x - gaze.x) * 0.16;
+    gaze.y += (gazeTarget.y - gaze.y) * 0.16;
     holdUntil = 0;
     if (frameBuffer) ctx.reset?.();
     ctx.setTransform(canvas.width / scene.width, 0, 0, canvas.height / scene.height, 0, 0);
@@ -1090,7 +1094,7 @@ async function startBearScene(
     }
     if (!fishing || amount === 0) {
       headHitArea = drawBearScene(ctx, left.pose, right.pose, workstation, character, facing, headRub, sweatMotion,
-        undefined, 1, deskIdle, false, undefined, typingLean, true);
+        undefined, 1, deskIdle, false, gaze, typingLean, true);
       drawMouseClickEffects(ctx, mouseClickEffects, character === '一二', now, scene.width);
       return;
     }
@@ -1112,7 +1116,7 @@ async function startBearScene(
       return;
     }
     headHitArea = drawBearScene(ctx, left.pose, right.pose, workstation, character, facing,
-      headRub, sweatMotion, amount === 0 ? restingChair : fishingChairMotion(amount), 1, null, false, undefined, typingLean);
+      headRub, sweatMotion, amount === 0 ? restingChair : fishingChairMotion(amount), 1, null, false, gaze, typingLean);
     drawMouseClickEffects(ctx, mouseClickEffects, character === '一二', now, scene.width);
   }
 
@@ -2004,6 +2008,7 @@ async function startBearScene(
       if (isManualInteractionActive()) return;
       if (payload.kind === 'mouse') {
         nativeMouse = true;
+        if (payload.cursor) gazeTarget = { x: payload.cursor.x, y: payload.cursor.y };
         moveMouse(payload.dx, payload.dy);
       } else if (payload.kind === 'mouseButton') {
         nativeMouse = true;
