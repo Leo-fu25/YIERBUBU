@@ -1889,7 +1889,21 @@ async function startBearScene(
 
   canvas.addEventListener('pointerdown', (event) => {
     if (event.button !== 0 || (event.ctrlKey && navigator.platform.startsWith('Mac')) || exitStartedAt !== null) return;
-    if (!inputEnabled || isManualInteractionActive()) {
+    if (!inputEnabled) {
+      if (event.isPrimary) startPetDragging();
+      return;
+    }
+    if (isManualInteractionActive()) {
+      const manualPoint = scenePoint(event);
+      // 手动摸鱼（菜单「去摸鱼」）期间仍允许点鱼，而不是被当成拖窗口。
+      if (activeIdle?.kind === 'fishing' && event.isPrimary && event.pointerType === 'mouse' && isOnFish(manualPoint)) {
+        cadence.input();
+        resetMouseButtons();
+        clearMouseClickEffects(80);
+        catchFish(false);
+        scheduleMotion();
+        return;
+      }
       if (event.isPrimary) startPetDragging();
       return;
     }
@@ -2109,7 +2123,7 @@ async function startBearScene(
       if (isManualInteractionActive()) return;
       if (payload.kind === 'mouse') {
         nativeMouse = true;
-        if (payload.cursor) gazeTarget = { x: payload.cursor.x, y: payload.cursor.y };
+        if (payload.cursor) gazeTarget = { x: Math.max(-5, Math.min(5, payload.cursor.x * 3.5)), y: Math.max(-4, Math.min(4, payload.cursor.y * 2.5)) };
         moveMouse(payload.dx, payload.dy);
       } else if (payload.kind === 'mouseButton') {
         nativeMouse = true;
