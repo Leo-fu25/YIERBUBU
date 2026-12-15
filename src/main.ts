@@ -330,6 +330,7 @@ async function startBearScene(
   let lastLevel = 1;
   const gaze = { x: 0, y: 0 };
   let gazeTarget = { x: 0, y: 0 };
+  let lastHeadTapAt = -Infinity;
   let comboEnabled = true;
   let comboCount = 0;
   let lastComboAt = -Infinity;
@@ -1758,6 +1759,21 @@ async function startBearScene(
     return hitTestHead(headHitArea?.cheek, point);
   }
 
+  function isOnEar(point: MousePosition): boolean {
+    return hitTestHead(headHitArea?.ear, point);
+  }
+
+  function boop(reason: 'boop' | 'ear'): void {
+    statsDelta.boops += 1;
+    speech.say(reason, { force: true });
+    spawnHeart();
+    if (tauri) {
+      void tauri.core.invoke<PetProfile>('record_care', { todayDay: localDayNumber(), action: 'boop' })
+        .then((profile) => { applyProfile(profile); })
+        .catch((error: unknown) => console.error('记录互动失败', error));
+    }
+  }
+
   function stopHeadRub(): boolean {
     if (!headRubGesture) return false;
     const { pointerId } = headRubGesture;
@@ -1837,7 +1853,24 @@ async function startBearScene(
         spawnHeart();
         updateSceneLabel();
         scheduleMotion();
+      } else if (event.isPrimary && event.pointerType === 'mouse' && isOnEar(point)) {
+        cadence.input();
+        resetMouseButtons();
+        clearMouseClickEffects(80);
+        boop('ear');
+        scheduleMotion();
       } else if (event.isPrimary && event.pointerType === 'mouse' && isOnHead(point)) {
+        const tapNow = performance.now();
+        if (tapNow - lastHeadTapAt < 360) {
+          lastHeadTapAt = -Infinity;
+          resetMouseButtons();
+          clearMouseClickEffects(80);
+          boop('boop');
+          scheduleMotion();
+          updateSceneLabel();
+          return;
+        }
+        lastHeadTapAt = tapNow;
         cadence.input();
         canvas.setPointerCapture(event.pointerId);
         headRubGesture = { pointerId: event.pointerId, start: point, offset: { x: 0, y: 0 } };

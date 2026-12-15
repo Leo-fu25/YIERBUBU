@@ -167,6 +167,7 @@ interface SweatMotion {
 export interface HeadHitArea {
   path: Path2D;
   cheek?: Path2D;
+  ear?: Path2D;
   transform: DOMMatrix;
 }
 
@@ -301,6 +302,16 @@ function headWithEars(outline: Path2D, leftEar: number, rightEar: number): Path2
   }
   return path;
 }
+
+function earsOnly(leftEar: number, rightEar: number): Path2D {
+  const path = new Path2D();
+  for (const x of [leftEar, rightEar]) path.ellipse(x, 40, 18, 18, 0, 0, Math.PI * 2);
+  return path;
+}
+
+const frontEarHitArea = earsOnly(69, 175);
+const sideEarHitArea = earsOnly(67, nearEarX);
+const bubuSideEarHitArea = earsOnly(66, nearEarX);
 
 const frontHeadHitArea = headWithEars(bubuHead.outline, 69, 175);
 const sideHeadHitArea = headWithEars(sideHead.outline, 67, nearEarX);
@@ -489,7 +500,12 @@ function drawHead(
   // 抬爪时按朝左的原帧排列耳朵、脸颊和视线。
   const mirrored = facing === 'right';
   const cheekPath = mirrored ? undefined : centered ? frontCheekHitArea : leftCheekHitArea;
-  const hitArea: HeadHitArea = { path: hitPath, cheek: cheekPath, transform: ctx.getTransform() };
+  const earPath = centered ? frontEarHitArea
+    : paths === sideHead ? sideEarHitArea
+    : paths === bubuHead ? bubuSideEarHitArea
+    : !isBubu && !mirrored ? earsOnly(bubuLeftEarX, nearEarX)
+    : undefined;
+  const hitArea: HeadHitArea = { path: hitPath, cheek: cheekPath, ear: mirrored ? undefined : earPath, transform: ctx.getTransform() };
   const leftEarX = mirrored ? 57 : 85;
   const leftEarY = mirrored ? 50 : 35;
   const rightEarX = mix(centered ? 175 : nearEarX, mirrored ? 159 : 187, gather) + 2 * align;
