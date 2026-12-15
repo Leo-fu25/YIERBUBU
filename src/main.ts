@@ -1589,6 +1589,7 @@ async function startBearScene(
   window.addEventListener('keydown', (event) => {
     if (!inputEnabled || exitStartedAt !== null) return;
     recordActivity();
+    if (activeIdle?.kind === 'fishing') wakeFromIdle(true);
     if (isManualInteractionActive()) return;
     if (event.target instanceof Element && header.contains(event.target)
       && (event.code === 'Space' || event.code === 'Enter' || event.code.startsWith('Arrow'))) return;
@@ -2170,6 +2171,11 @@ async function startBearScene(
       if (payload.kind === 'reset') nativeMouse = false;
       if (!inputEnabled || isHidden() || exitStartedAt !== null) return;
       if (payload.kind !== 'reset') recordActivity();
+      // 摸鱼（包括菜单「去摸鱼」的手动摸鱼）遇到按键立即退出，再继续处理按键。
+      if ((payload.kind === 'key' || payload.kind === 'backgroundKey') && payload.down
+        && activeIdle?.kind === 'fishing') {
+        wakeFromIdle(true);
+      }
       if (isManualInteractionActive()) return;
       if (payload.kind === 'mouse') {
         nativeMouse = true;
