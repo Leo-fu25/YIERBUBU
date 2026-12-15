@@ -13,6 +13,26 @@ export interface ReleaseNote {
 /** 应用内「更新」页的数据源；新增版本时在这里追加一条。 */
 export const changelog: readonly ReleaseNote[] = [
   {
+    version: '0.2.2',
+    date: '2026-12-15',
+    summary: '主题预设、节日配饰、陪伴周报与番茄钟统计',
+    sections: [
+      {
+        title: '新增',
+        items: [
+          '配色预设：默认 / 樱花粉 / 夜蓝 / 护眼绿 / 圣诞红 一键切换',
+          '新配饰：圆框眼镜；圣诞帽（12 月限定）；生日帽（生日当天限定）',
+          '陪伴周报：「周报」标签展示近 7 天活动柱状图和各项汇总',
+          '番茄钟统计：设置页显示今日/累计完成番茄数；右键菜单新增「开始专注 25 分钟」快捷入口',
+        ],
+      },
+      {
+        title: '修复',
+        items: ['摸鱼（含菜单去摸鱼）时打字会立即退出摸鱼状态'],
+      },
+    ],
+  },
+  {
     version: '0.2.1',
     date: '2026-12-15',
     summary: '节日周末台词、专注番茄钟与更新器防回退',
@@ -175,4 +195,4 @@ export const changelog: readonly ReleaseNote[] = [
   },
 ];
 
-export const currentVersion = '0.2.1';
+export const currentVersion = '0.2.2';

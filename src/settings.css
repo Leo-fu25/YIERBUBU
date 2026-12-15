@@ -641,3 +641,14 @@ section h2 {
 
 .focus-actions { display: flex; gap: 8px; padding: 8px 0 4px; }
 .focus-actions .ghost-button { flex: 1; padding: 7px 10px; font-size: 13px; }
+
+.theme-presets { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 0 4px; }
+.theme-preset { padding: 4px 12px; border: 1px solid #e6d7cf; border-radius: 999px; background: #fbf5f1; color: #725347; font: inherit; font-size: 12px; cursor: pointer; }
+.theme-preset:hover { border-color: #d6889e; color: #b04a63; }
+.weekly-report { display: grid; gap: 12px; padding-top: 6px; }
+.weekly-headline { padding: 12px 14px; border: 1px solid #f0e4dd; border-radius: 12px; background: linear-gradient(135deg, #fff7f2, #ffeef2); color: #5f4034; font-size: 13px; line-height: 1.7; }
+.weekly-chart { display: flex; align-items: flex-end; gap: 10px; height: 130px; padding: 10px 12px 4px; border: 1px solid #f0e4dd; border-radius: 12px; background: #fffdfa; }
+.weekly-day { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; height: 100%; color: #8a6a5c; font-size: 11px; }
+.weekly-bar-track { flex: 1; display: flex; align-items: flex-end; width: 100%; max-width: 22px; border-radius: 6px 6px 3px 3px; background: #f6ebe5; overflow: hidden; }
+.weekly-bar-track i { display: block; width: 100%; border-radius: 6px 6px 0 0; background: linear-gradient(180deg, #f08ba6, #e86a8a); }
+.weekly-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }

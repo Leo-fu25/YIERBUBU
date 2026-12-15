@@ -83,12 +83,19 @@ export interface PetCounters {
   fishingSessions: number;
   fishingMs: number;
   fishCaught: number;
+  focusSessions: number;
+}
+
+export interface DayCounters {
+  day: number;
+  counters: PetCounters;
 }
 
 export interface PetStats {
   day: number | null;
   today: PetCounters;
   total: PetCounters;
+  history?: DayCounters[];
 }
 
 export type PreferenceChange =

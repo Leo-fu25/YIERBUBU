@@ -16,6 +16,7 @@
         <button type="button" role="tab" data-tab="companion" aria-selected="false">陪伴</button>
         <button type="button" role="tab" data-tab="interaction" aria-selected="false">交互</button>
         <button type="button" role="tab" data-tab="window" aria-selected="false">窗口</button>
+        <button type="button" role="tab" data-tab="weekly" aria-selected="false">周报</button>
         <button type="button" role="tab" data-tab="updates" aria-selected="false">更新</button>
       </nav>
       <form id="settings">
@@ -34,6 +35,7 @@
               <button type="button" id="focus-start" class="ghost-button">开始专注</button>
               <button type="button" id="focus-stop" class="ghost-button">结束专注</button>
             </div>
+            <p id="focus-today" class="companion-hint"></p>
             <p id="focus-status" class="companion-hint" role="status"></p>
           </section>
           <section id="update-section" aria-labelledby="update-title" data-tab="updates">
@@ -60,7 +62,11 @@
                 <label><input type="radio" name="character" value="一二"><span>一二</span></label>
                 <label><input type="radio" name="character" value="布布"><span>布布</span></label>
               </div>
-              <section aria-labelledby="changelog-title" data-tab="updates">
+              <section aria-labelledby="weekly-title" data-tab="weekly">
+            <h2 id="weekly-title">陪伴周报</h2>
+            <div id="weekly-report" class="weekly-report"></div>
+          </section>
+          <section aria-labelledby="changelog-title" data-tab="updates">
             <h2 id="changelog-title">更新记录</h2>
             <div id="changelog" class="changelog"></div>
           </section>
@@ -112,6 +118,7 @@
               <h2 id="theme-title">配色</h2>
               <button type="button" id="theme-reset" class="ghost-button">恢复默认</button>
             </div>
+            <div id="theme-presets" class="theme-presets"></div>
             <div class="theme-grid">
               <label>一二毛色<input type="color" id="theme-yi-fur"></label>
               <label>一二腮红<input type="color" id="theme-yi-blush"></label>

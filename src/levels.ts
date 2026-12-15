@@ -23,12 +23,14 @@ export function levelFor(intimacy: number): LevelInfo {
   return { ...current, next: next ? next.floor : null };
 }
 
-export type AccessoryId = 'none' | 'hat' | 'scarf' | 'badge' | 'halo';
+export type AccessoryId = 'none' | 'hat' | 'scarf' | 'badge' | 'halo' | 'glasses' | 'santa' | 'birthday';
 
 export interface AccessoryInfo {
   id: AccessoryId;
   name: string;
   level: number;
+  /** 节日限定：christmas=12 月，birthday=用户生日当天。 */
+  festival?: 'christmas' | 'birthday';
 }
 
 export const accessories: readonly AccessoryInfo[] = [
@@ -37,6 +39,9 @@ export const accessories: readonly AccessoryInfo[] = [
   { id: 'scarf', name: '红领结', level: 3 },
   { id: 'badge', name: '星星徽章', level: 4 },
   { id: 'halo', name: '金色光环', level: 5 },
+  { id: 'glasses', name: '圆框眼镜', level: 1 },
+  { id: 'santa', name: '圣诞帽', level: 1, festival: 'christmas' },
+  { id: 'birthday', name: '生日帽', level: 1, festival: 'birthday' },
 ];
 
 /** 用历史最高亲密度解锁，避免掉级回收配饰。 */

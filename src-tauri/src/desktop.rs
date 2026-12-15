@@ -309,6 +309,7 @@ pub struct Counters {
     fishing_sessions: u64,
     fishing_ms: u64,
     fish_caught: u64,
+    focus_sessions: u64,
 }
 
 impl Counters {
@@ -321,7 +322,15 @@ impl Counters {
         self.fishing_sessions = self.fishing_sessions.saturating_add(other.fishing_sessions);
         self.fishing_ms = self.fishing_ms.saturating_add(other.fishing_ms);
         self.fish_caught = self.fish_caught.saturating_add(other.fish_caught);
+        self.focus_sessions = self.focus_sessions.saturating_add(other.focus_sessions);
     }
+}
+
+#[derive(Clone, Copy, Default, Deserialize, PartialEq, Serialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct DayCounters {
+    day: u32,
+    counters: Counters,
 }
 
 #[derive(Clone, Copy, Default, Deserialize, PartialEq, Serialize)]
@@ -330,6 +339,7 @@ pub struct Stats {
     day: Option<u32>,
     today: Counters,
     total: Counters,
+    history: [DayCounters; 7],
 }
 
 #[derive(Default, Deserialize, Serialize)]
@@ -809,6 +819,11 @@ pub fn record_stats(
     }
     stats.today.add(delta);
     stats.total.add(delta);
+    let slot = (today_day % 7) as usize;
+    stats.history[slot] = DayCounters {
+        day: today_day,
+        counters: stats.today,
+    };
     file.saved.stats = stats;
     if let Some(task) = file.pending_save.take() {
         task.abort();
@@ -1057,7 +1072,7 @@ pub fn set_pet_preference(
         PreferenceChange::HourlyChime(value) => file.saved.preferences.hourly_chime = value,
         PreferenceChange::Accessory(value) => {
             file.saved.preferences.accessory = match value.as_str() {
-                "hat" | "scarf" | "badge" | "halo" => value,
+                "hat" | "scarf" | "badge" | "halo" | "glasses" | "santa" | "birthday" => value,
                 _ => "none".into(),
             };
         }
@@ -2024,6 +2039,7 @@ pub enum MenuAction {
     SwitchCharacter,
     Interact(PetInteraction),
     StartFishing,
+    StartFocus,
     Hide,
     Show,
     Pause,
@@ -2094,6 +2110,9 @@ pub fn run_menu_action(app: &AppHandle, action: MenuAction) -> Result<(), String
                     window.show()?;
                 }
                 window.emit("pet-start-fishing", ())?;
+            }
+            MenuAction::StartFocus => {
+                let _ = start_focus(app.clone(), 25);
             }
             MenuAction::Hide | MenuAction::Show => {
                 set_visible(&window, &desktop, matches!(action, MenuAction::Show))?;

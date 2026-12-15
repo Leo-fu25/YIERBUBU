@@ -14,7 +14,7 @@ import {
   type UpdateMode,
 } from './desktopApi';
 import { accessories, levelFor, unlockedLevel } from './levels';
-import { defaultTheme } from './themeDefaults';
+import { defaultTheme, themePresets } from './themeDefaults';
 import { changelog, currentVersion } from './changelog';
 import { localDayNumber } from './speech';
 import type { PetProfile, PetStats, ThemeColors } from './desktopApi';
@@ -58,6 +58,9 @@ const nicknameInput = document.querySelector<HTMLInputElement>('#nickname')!;
 const birthdayInput = document.querySelector<HTMLInputElement>('#birthday')!;
 const accessoryList = document.querySelector<HTMLDivElement>('#accessory-list')!;
 const companionSummary = document.querySelector<HTMLDivElement>('#companion-summary')!;
+const themePresetsEl = document.querySelector<HTMLDivElement>('#theme-presets')!;
+const focusTodayEl = document.querySelector<HTMLParagraphElement>('#focus-today')!;
+const weeklyReportEl = document.querySelector<HTMLDivElement>('#weekly-report')!;
 const accessoryLevel = document.querySelector<HTMLSpanElement>('#accessory-level')!;
 const themeReset = document.querySelector<HTMLButtonElement>('#theme-reset')!;
 const themeInputs: Record<keyof ThemeColors, HTMLInputElement> = {
@@ -71,6 +74,7 @@ const themeInputs: Record<keyof ThemeColors, HTMLInputElement> = {
   bubuBeam: document.querySelector<HTMLInputElement>('#theme-bubu-beam')!,
 };
 let currentAccessory = 'none';
+let currentBirthday = '';
 let currentProfile: PetProfile | undefined;
 const linuxInputLabels: Record<LinuxInputStatus, string> = {
   running: 'X11 全局键鼠同步已就绪，可通过桌宠右键菜单暂停。',
@@ -187,6 +191,7 @@ function displayPreferences(preferences: PetPreferences, overFullscreen?: boolea
   nicknameInput.value = preferences.nickname ?? '';
   birthdayInput.value = preferences.birthday ?? '';
   currentAccessory = preferences.accessory ?? 'none';
+  currentBirthday = preferences.birthday ?? '';
   for (const [key, input] of Object.entries(themeInputs) as [keyof ThemeColors, HTMLInputElement][]) {
     input.value = preferences.theme?.[key] ?? defaultTheme[key];
   }
@@ -239,6 +244,8 @@ async function loadSettings(): Promise<void> {
     currentGameMode = gameModeEnabled === true;
     displayPreferences(preferences, overFullscreen, profile);
     renderCompanion(profile, stats);
+    renderWeekly(profile, stats);
+    renderFocusStats(stats);
     displayAutostart(autostart, autostartGameModeEnabled);
     displayMacosInput(macosInput);
     gameMode.hidden = gameModeEnabled === undefined;
@@ -468,6 +475,88 @@ void tauri?.window.getCurrentWindow().listen<PetPreferences>('pet-preferences', 
   }
 }).catch(console.error);
 
+function renderThemePresets(): void {
+  themePresetsEl.replaceChildren();
+  for (const preset of themePresets) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'theme-preset';
+    button.textContent = preset.name;
+    button.addEventListener('click', () => {
+      for (const [key, input] of Object.entries(themeInputs) as [keyof ThemeColors, HTMLInputElement][]) {
+        input.value = preset.theme[key];
+      }
+      saving = saving.then(async () => { await savePreference({ kind: 'theme', value: { ...preset.theme } }); });
+    });
+    themePresetsEl.append(button);
+  }
+}
+
+const weekdayNames = ['日', '一', '二', '三', '四', '五', '六'];
+
+function renderFocusStats(stats?: PetStats): void {
+  const today = stats?.today.focusSessions ?? 0;
+  const total = stats?.total.focusSessions ?? 0;
+  focusTodayEl.textContent = `今日完成 ${today} 个番茄 · 累计 ${total} 个`;
+}
+
+function renderWeekly(profile?: PetProfile, stats?: PetStats): void {
+  if (!profile || !stats) { weeklyReportEl.hidden = true; return; }
+  weeklyReportEl.hidden = false;
+  const todayDay = localDayNumber();
+  const history = stats.history ?? [];
+  const findDay = (day: number) => {
+    if (stats.day === day) return stats.today;
+    const entry = history.find((item) => item.day === day);
+    return entry?.counters;
+  };
+  const days = Array.from({ length: 7 }, (_, index) => {
+    const day = todayDay - 6 + index;
+    const counters = findDay(day);
+    const date = new Date(day * 86_400_000);
+    const score = counters
+      ? counters.keys + counters.headRubs * 20 + counters.feeds * 40
+        + Math.round(counters.fishingMs / 1000 * 5) + (counters.focusSessions ?? 0) * 100
+      : 0;
+    return { day, label: `周${weekdayNames[date.getUTCDay()]}`, score, counters };
+  });
+  const maxScore = Math.max(1, ...days.map((item) => item.score));
+  const sum = { keys: 0, headRubs: 0, feeds: 0, fishingMs: 0, focus: 0, fish: 0 };
+  for (const item of days) {
+    if (!item.counters) continue;
+    sum.keys += item.counters.keys;
+    sum.headRubs += item.counters.headRubs;
+    sum.feeds += item.counters.feeds;
+    sum.fishingMs += item.counters.fishingMs;
+    sum.focus += item.counters.focusSessions ?? 0;
+    sum.fish += item.counters.fishCaught;
+  }
+  const bars = days.map((item) => `
+    <div class="weekly-day" title="${item.label}：敲键 ${item.counters?.keys ?? 0} · 摸头 ${item.counters?.headRubs ?? 0} · 投喂 ${item.counters?.feeds ?? 0} · 专注 ${item.counters?.focusSessions ?? 0}">
+      <div class="weekly-bar-track"><i style="height:${Math.max(4, Math.round(item.score / maxScore * 100))}%"></i></div>
+      <span>${item.label}</span>
+    </div>`).join('');
+  const headline = sum.focus > 0
+    ? `这周你敲了 ${sum.keys} 次键盘，喂了我 ${sum.feeds} 次，还完成了 ${sum.focus} 个专注番茄。`
+    : `这周你敲了 ${sum.keys} 次键盘，喂了我 ${sum.feeds} 次，摸鱼 ${formatDuration(sum.fishingMs)}。`;
+  const encouragement = profile.checkinStreak >= 3
+    ? `已经连续陪伴 ${profile.checkinStreak} 天啦，继续加油！`
+    : '每天来看我一眼就很开心～';
+  weeklyReportEl.innerHTML = `
+    <div class="weekly-headline">${headline}<br>${encouragement}</div>
+    <div class="weekly-chart">${bars}</div>
+    <div class="companion-stats-grid weekly-grid">
+      <div><span>敲键</span><strong>${sum.keys}</strong></div>
+      <div><span>摸头</span><strong>${sum.headRubs}</strong></div>
+      <div><span>投喂</span><strong>${sum.feeds}</strong></div>
+      <div><span>摸鱼</span><strong>${formatDuration(sum.fishingMs)}</strong></div>
+      <div><span>专注</span><strong>${sum.focus}</strong></div>
+      <div><span>钓鱼</span><strong>${sum.fish}</strong></div>
+      <div><span>连续陪伴</span><strong>${profile.checkinStreak} 天</strong></div>
+      <div><span>最佳连击</span><strong>${profile.bestStreak} 天</strong></div>
+    </div>`;
+}
+
 function themeValue(): ThemeColors {
   const value = {} as ThemeColors;
   for (const [key, input] of Object.entries(themeInputs) as [keyof ThemeColors, HTMLInputElement][]) {
@@ -483,7 +572,15 @@ function renderAccessories(): void {
   accessoryLevel.textContent = `Lv.${level.level} ${level.name}`;
   accessoryList.replaceChildren();
   for (const item of accessories) {
-    const available = item.level <= unlocked;
+    const festivalOpen = item.festival === undefined
+      ? true
+      : item.festival === 'christmas'
+        ? new Date().getMonth() === 11
+        : currentBirthday === (() => {
+          const now = new Date();
+          return `${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+        })();
+    const available = item.level <= unlocked && festivalOpen;
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'accessory-chip';
@@ -494,9 +591,11 @@ function renderAccessories(): void {
     name.textContent = item.name;
     const requirement = document.createElement('span');
     requirement.className = 'acc-req';
-    requirement.textContent = available
-      ? currentAccessory === item.id ? '佩戴中' : '可佩戴'
-      : `Lv.${item.level} 解锁`;
+    requirement.textContent = !festivalOpen
+      ? '节日限定'
+      : available
+        ? currentAccessory === item.id ? '佩戴中' : '可佩戴'
+        : `Lv.${item.level} 解锁`;
     button.append(name, requirement);
     button.addEventListener('click', () => {
       if (!available) return;
@@ -664,4 +763,5 @@ for (const button of tabButtons) {
 window.addEventListener('hashchange', () => activateTab(location.hash.slice(1) || 'appearance', false));
 activateTab(location.hash.slice(1) || 'appearance', false);
 
+renderThemePresets();
 void loadSettings();

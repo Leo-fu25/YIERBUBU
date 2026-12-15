@@ -353,7 +353,7 @@ async function startBearScene(
   let hourlyChime = true;
   let chimeTimer: number | undefined;
   let petProfile: PetProfile | null = null;
-  const zeroCounters = () => ({ keys: 0, headRubs: 0, cheekPinches: 0, boops: 0, feeds: 0, fishingSessions: 0, fishingMs: 0, fishCaught: 0 });
+  const zeroCounters = () => ({ keys: 0, headRubs: 0, cheekPinches: 0, boops: 0, feeds: 0, fishingSessions: 0, fishingMs: 0, fishCaught: 0, focusSessions: 0 });
   let todayStatsBase = zeroCounters();
   const statsDelta = zeroCounters();
   let wishChecking = false;
@@ -1814,7 +1814,9 @@ async function startBearScene(
     window.clearInterval(focusTimer);
     focusTimer = undefined;
     focusBadge.hidden = true;
+    statsDelta.focusSessions += 1;
     speech.say('focusDone', { force: true, durationMs: 3_000 });
+    flushStats();
     for (let i = 0; i < 5; i += 1) window.setTimeout(spawnHeart, i * 90);
     if (tauri) {
       void tauri.core.invoke<PetProfile>('record_care', { todayDay: localDayNumber(), action: 'focus' })
