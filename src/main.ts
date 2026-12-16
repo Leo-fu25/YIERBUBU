@@ -218,6 +218,72 @@ function idleEnterDuration(kind: IdleKind): number {
   return kind === 'fishing' ? fishingEnterMs : deskIdleEnterMs[kind];
 }
 
+// 注意：这些常量在下方 startBearScene() 的同步初始化阶段就会被读取，
+// 必须定义在文件更靠前的顶层调用之前，否则会触发暂时性死区（TDZ）。
+type FeedKindId = 'tea' | 'boba' | 'noodle' | 'drumstick';
+const feedKindIds: readonly FeedKindId[] = ['tea', 'boba', 'noodle', 'drumstick'];
+const feedLabels: Record<FeedKindId, string> = { tea: '热茶', boba: '珍珠奶茶', noodle: '泡面', drumstick: '鸡腿' };
+
+interface FeedMemory {
+  counts: Record<FeedKindId, number>;
+}
+
+function readFeedMemory(): FeedMemory {
+  const stored = readStoredJson<{ counts?: Partial<Record<FeedKindId, number>> }>('yierbubu.feedMemory', {});
+  const counts: Record<FeedKindId, number> = { tea: 0, boba: 0, noodle: 0, drumstick: 0 };
+  for (const kind of feedKindIds) {
+    counts[kind] = Math.max(0, Math.floor(Number(stored.counts?.[kind]) || 0));
+  }
+  return { counts };
+}
+
+/** 投喂满 3 次后才形成偏好：返回历来最常喂的那一种。 */
+function feedFavorite(memory: FeedMemory): FeedKindId | null {
+  let best: FeedKindId | null = null;
+  let total = 0;
+  for (const kind of feedKindIds) {
+    total += memory.counts[kind];
+    if (memory.counts[kind] > 0 && (best === null || memory.counts[kind] > memory.counts[best])) best = kind;
+  }
+  return total >= 3 ? best : null;
+}
+
+interface StageToast {
+  icon: string;
+  name: string;
+  desc: string;
+}
+
+type BadgeId = 'firstFocus' | 'focus10' | 'firstRare' | 'fishDex' | 'combo100' | 'streak7' | 'level5' | 'feeds50';
+
+const badgeDefs: Record<BadgeId, StageToast> = {
+  firstFocus: { icon: '🍅', name: '初次专注', desc: '完成第一个番茄钟' },
+  focus10: { icon: '🎯', name: '专注达人', desc: '累计完成 10 个番茄钟' },
+  firstRare: { icon: '🌟', name: '稀有鱼猎人', desc: '钓到第一条稀有鱼' },
+  fishDex: { icon: '🐟', name: '鱼类图鉴', desc: '集齐全部 4 种鱼' },
+  combo100: { icon: '⚡', name: '手速传说', desc: '达成 100 连击' },
+  streak7: { icon: '📅', name: '七日陪伴', desc: '连续陪伴 7 天' },
+  level5: { icon: '💞', name: '形影不离', desc: '亲密度达到 Lv.5' },
+  feeds50: { icon: '🍹', name: '投喂达人', desc: '累计投喂 50 次' },
+};
+
+function readUnlockedBadges(): BadgeId[] {
+  const stored = readStoredJson<unknown>('yierbubu.badges', []);
+  if (!Array.isArray(stored)) return [];
+  return stored.filter((id): id is BadgeId => typeof id === 'string' && id in badgeDefs);
+}
+
+function readStoredNumber(key: string, fallback = 0): number {
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw === null) return fallback;
+    const value = Number(raw);
+    return Number.isFinite(value) ? value : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
 const canvas = document.querySelector<HTMLCanvasElement>('#bear-scene');
 const status = document.querySelector<HTMLParagraphElement>('#press-status');
 const characters = document.querySelector<HTMLFieldSetElement>('#characters');
@@ -390,68 +456,6 @@ function anniversaryDaysUntil(date: string, today = new Date()): number | null {
 
 function pickLine(lines: readonly string[]): string {
   return lines[Math.floor(Math.random() * lines.length)] ?? '';
-}
-
-type FeedKindId = 'tea' | 'boba' | 'noodle' | 'drumstick';
-const feedKindIds: readonly FeedKindId[] = ['tea', 'boba', 'noodle', 'drumstick'];
-const feedLabels: Record<FeedKindId, string> = { tea: '热茶', boba: '珍珠奶茶', noodle: '泡面', drumstick: '鸡腿' };
-
-interface FeedMemory {
-  counts: Record<FeedKindId, number>;
-}
-
-function readFeedMemory(): FeedMemory {
-  const stored = readStoredJson<{ counts?: Partial<Record<FeedKindId, number>> }>('yierbubu.feedMemory', {});
-  const counts: Record<FeedKindId, number> = { tea: 0, boba: 0, noodle: 0, drumstick: 0 };
-  for (const kind of feedKindIds) {
-    counts[kind] = Math.max(0, Math.floor(Number(stored.counts?.[kind]) || 0));
-  }
-  return { counts };
-}
-
-/** 投喂满 3 次后才形成偏好：返回历来最常喂的那一种。 */
-function feedFavorite(memory: FeedMemory): FeedKindId | null {
-  let best: FeedKindId | null = null;
-  let total = 0;
-  for (const kind of feedKindIds) {
-    total += memory.counts[kind];
-    if (memory.counts[kind] > 0 && (best === null || memory.counts[kind] > memory.counts[best])) best = kind;
-  }
-  return total >= 3 ? best : null;
-}
-
-interface StageToast {
-  icon: string;
-  name: string;
-  desc: string;
-}
-
-type BadgeId = 'firstFocus' | 'focus10' | 'firstRare' | 'fishDex' | 'combo100' | 'streak7' | 'level5' | 'feeds50';
-
-const badgeDefs: Record<BadgeId, StageToast> = {
-  firstFocus: { icon: '🍅', name: '初次专注', desc: '完成第一个番茄钟' },
-  focus10: { icon: '🎯', name: '专注达人', desc: '累计完成 10 个番茄钟' },
-  firstRare: { icon: '🌟', name: '稀有鱼猎人', desc: '钓到第一条稀有鱼' },
-  fishDex: { icon: '🐟', name: '鱼类图鉴', desc: '集齐全部 4 种鱼' },
-  combo100: { icon: '⚡', name: '手速传说', desc: '达成 100 连击' },
-  streak7: { icon: '📅', name: '七日陪伴', desc: '连续陪伴 7 天' },
-  level5: { icon: '💞', name: '形影不离', desc: '亲密度达到 Lv.5' },
-  feeds50: { icon: '🍹', name: '投喂达人', desc: '累计投喂 50 次' },
-};
-
-function readUnlockedBadges(): BadgeId[] {
-  const stored = readStoredJson<unknown>('yierbubu.badges', []);
-  if (!Array.isArray(stored)) return [];
-  return stored.filter((id): id is BadgeId => typeof id === 'string' && id in badgeDefs);
-}
-
-function readStoredNumber(key: string, fallback = 0): number {
-  try {
-    const value = Number(localStorage.getItem(key));
-    return Number.isFinite(value) && localStorage.getItem(key) !== null ? value : fallback;
-  } catch {
-    return fallback;
-  }
 }
 
 async function startBearScene(
@@ -1081,7 +1085,7 @@ async function startBearScene(
     unlockedBadges.add(id);
     writeStoredJson('yierbubu.badges', [...unlockedBadges]);
     const badge = badgeDefs[id];
-    showStageToast(badge.icon, `成就解锁 · ${badge.name}`, badge.desc);
+    showStageToast(badge.icon, badge.name, `成就解锁 · ${badge.desc}`);
     spawnFloatText(`🏅 ${badge.name}`);
     for (let i = 0; i < 3; i += 1) window.setTimeout(spawnHeart, i * 90);
     const announce = () => speech.sayText(`🏅 成就解锁：${badge.name}！`, 2_600);
@@ -2776,6 +2780,22 @@ async function startBearScene(
     return hadGesture;
   }
 
+  /** 松手结束摸头：只在这里给出松手回应；blur/hide 等被动的 stopHeadRub 不回应。 */
+  function finishHeadRub(): boolean {
+    if (!stopHeadRub()) return false;
+    speech.sayText(pickLine(['摸头真舒服～', '头发要被你摸乱啦', '嘿嘿，谢谢你']), 2_400);
+    spawnHeart();
+    return true;
+  }
+
+  /** 松手结束捏脸：同样只在主动松开时回应。 */
+  function finishCheekPinch(): boolean {
+    if (!stopCheekPinch()) return false;
+    speech.sayText(pickLine(['脸都被你捏红了', '松手啦～', '呼，弹性不错吧']), 2_400);
+    spawnHeart();
+    return true;
+  }
+
   function movedPastTap(event: MouseEvent, start: MousePosition): boolean {
     return Math.hypot(event.clientX - start.x, event.clientY - start.y) >= windowDragThreshold;
   }
@@ -2791,6 +2811,14 @@ async function startBearScene(
       release(source);
     }
   }
+
+  // 中键回应独立于全局原生鼠标事件：桌面上 nativeMouse 为 true 时 window 监听会提前返回。
+  canvas.addEventListener('pointerdown', (event) => {
+    if (event.button !== 1 || event.pointerType !== 'mouse') return;
+    if (!inputEnabled || exitStartedAt !== null || isManualInteractionActive()) return;
+    event.preventDefault();
+    respondMiddleClick();
+  });
 
   if (!petWindow) canvas.addEventListener('pointerleave', () => canvas.classList.remove('head-rub-hover'));
   document.documentElement.addEventListener('pointerleave', () => { hoverHint.hidden = true; });
@@ -2905,8 +2933,8 @@ async function startBearScene(
     }
   });
   const endPointer = (event: PointerEvent) => {
-    if (cheekPinchGesture?.pointerId === event.pointerId && stopCheekPinch()) scheduleMotion();
-    if (headRubGesture?.pointerId === event.pointerId && stopHeadRub()) scheduleMotion();
+    if (cheekPinchGesture?.pointerId === event.pointerId && finishCheekPinch()) scheduleMotion();
+    if (headRubGesture?.pointerId === event.pointerId && finishHeadRub()) scheduleMotion();
     if (pendingKeyTap?.pointerId === event.pointerId) {
       finishKeyTap(event.type === 'pointerup' && event.button === 0 && !movedPastTap(event, pendingKeyTap.start));
     }
@@ -2933,10 +2961,7 @@ async function startBearScene(
     if (petWindow && event.button === 0 && event.target === canvas) return;
     const button = mouseButtonFromDom(event.button);
     if (!button) return;
-    if (button === 'middle' && event.target === canvas) {
-      event.preventDefault();
-      respondMiddleClick();
-    }
+    if (button === 'middle' && event.target === canvas) event.preventDefault();
     setMouseButton(button, true);
   });
   window.addEventListener('pointerup', recordActivity);
@@ -2950,16 +2975,8 @@ async function startBearScene(
   });
   window.addEventListener('mouseup', (event) => {
     if (event.button !== 0) return;
-    const cheekEnded = stopCheekPinch();
-    const headEnded = stopHeadRub();
-    if (cheekEnded) {
-      speech.sayText(pickLine(['脸都被你捏红了', '松手啦～', '呼，弹性不错吧']), 2_400);
-      spawnHeart();
-    }
-    if (headEnded) {
-      speech.sayText(pickLine(['摸头真舒服～', '头发要被你摸乱啦', '嘿嘿，谢谢你']), 2_400);
-      spawnHeart();
-    }
+    const cheekEnded = finishCheekPinch();
+    const headEnded = finishHeadRub();
     if (cheekEnded || headEnded) scheduleMotion();
     if (pendingKeyTap) finishKeyTap(!movedPastTap(event, pendingKeyTap.start));
   });
