@@ -656,7 +656,7 @@ function renderTodoList(): void {
   if (todos.length === 0) {
     const empty = document.createElement('p');
     empty.className = 'companion-hint';
-    empty.textContent = '还没有待办，桌宠头顶会显示第一条未完成的事。';
+    empty.textContent = '还没有待办，桌宠会在对话里偶尔提醒你。';
     list.append(empty);
     return;
   }
@@ -705,7 +705,7 @@ function renderAnnivList(): void {
   if (items.length === 0) {
     const empty = document.createElement('p');
     empty.className = 'companion-hint';
-    empty.textContent = '添加后会显示距离纪念日还有几天（7 天内显示在桌宠头顶）。';
+    empty.textContent = '添加后会自动计算距离纪念日还有几天，临近时桌宠会在对话里提醒你。';
     list.append(empty);
     return;
   }

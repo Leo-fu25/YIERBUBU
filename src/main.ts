@@ -402,10 +402,6 @@ async function startBearScene(
   focusBadge.className = 'focus-badge';
   focusBadge.hidden = true;
   stage.append(focusBadge);
-  const todoBadge = document.createElement('div');
-  todoBadge.className = 'todo-badge';
-  todoBadge.hidden = true;
-  stage.append(todoBadge);
   const projectionControl = document.querySelector<HTMLInputElement>('#pet-key-projection')!;
   const layoutControl = document.querySelector<HTMLSelectElement>('#pet-keyboard-layout');
   const projectionLayer = document.querySelector<HTMLDivElement>('#key-projections')!;
@@ -1290,6 +1286,7 @@ async function startBearScene(
     updateSceneLabel();
     speech.greet();
     window.setTimeout(() => startDailyEventIfNeeded(), 2_800);
+    window.setTimeout(() => announceTodoViaSpeech(), 9_500);
   }
 
   function updateCharacterSwitch(now: number): void {
@@ -2028,6 +2025,8 @@ async function startBearScene(
     if (emotionState === 'lonely' || emotionState === 'grumpy') options.push('理理我嘛…', '摸摸我的头好不好', '有点想你了');
     if (hour === 11 || hour === 12) options.push('快到饭点啦，记得吃饭', '中午吃什么好呢');
     if (hour >= 18 && hour <= 22) options.push('今天辛苦啦，早点休息', '晚上好，今天过得怎么样');
+    const pendingTodo = firstPendingTodo();
+    if (pendingTodo) options.push(`别忘了待办：${pendingTodo}`, `待办「${pendingTodo}」做完了吗？`);
     if (todayKeys > 0) options.push(`今天已经敲了 ${todayKeys} 下键盘啦`, '累了就歇一会儿，我陪着你');
     if (options.length === 0) options.push('要不要开个番茄钟专注一下？', '我在这儿陪你呢', '记得多喝水哦', '坐久了站起来走走吧');
     speech.sayText(options[Math.floor(Math.random() * options.length)], 3_200);
@@ -2107,26 +2106,33 @@ async function startBearScene(
     speech.sayText(`今日运势：${fortune.level} · ${fortune.text}`, 4_200);
   }
 
-  function updateTodoBadge(): void {
+  function firstPendingTodo(): string | null {
     const today = localDayNumber();
     const todos = readStoredJson<TodoItem[]>('yierbubu.todos', []);
-    const undone = todos.find((item) => item.doneDay !== today);
-    if (undone) {
-      todoBadge.textContent = `📝 ${undone.text}`;
-      todoBadge.title = undone.text;
-      todoBadge.hidden = false;
-      return;
-    }
+    return todos.find((item) => item.doneDay !== today)?.text ?? null;
+  }
+
+  function upcomingAnniversary(): string | null {
     const anniversaries = readStoredJson<AnniversaryItem[]>('yierbubu.anniversaries', []);
     for (const item of anniversaries) {
       const days = anniversaryDaysUntil(item.date);
       if (days === null || days > 7) continue;
-      todoBadge.textContent = days === 0 ? `🎂 今天是 ${item.name}` : `🎂 ${item.name} 还有 ${days} 天`;
-      todoBadge.title = todoBadge.textContent;
-      todoBadge.hidden = false;
-      return;
+      return days === 0 ? `今天是 ${item.name}` : `${item.name} 还有 ${days} 天`;
     }
-    todoBadge.hidden = true;
+    return null;
+  }
+
+  function announceTodoViaSpeech(): void {
+    const today = localDayNumber();
+    try {
+      if (localStorage.getItem('yierbubu.todoShownDay') === String(today)) return;
+    } catch { return; }
+    const todo = firstPendingTodo();
+    const anniv = upcomingAnniversary();
+    const text = todo ? `今日待办：${todo}` : anniv ? `提醒一下：${anniv}` : null;
+    if (!text) return;
+    try { localStorage.setItem('yierbubu.todoShownDay', String(today)); } catch { /* ignore */ }
+    speech.sayText(text, 3_600);
   }
 
   function completeFocusRound(): void {
@@ -2654,10 +2660,8 @@ async function startBearScene(
   if (!tauri) initEmotion();
   restartRestTimer(performance.now());
   window.setInterval(flushStats, 30_000);
-  window.setInterval(updateTodoBadge, 5_000);
   window.setInterval(decayEmotion, 60_000);
   window.setInterval(chatter, 60_000);
-  updateTodoBadge();
   window.setInterval(() => {
     if (fishAuto && activeIdle?.kind === 'fishing' && exitStartedAt === null) catchFish(true);
     updateFishBadge();

@@ -514,27 +514,4 @@ h1 {
 
 .focus-badge[hidden] { display: none; }
 
-.todo-badge {
-  position: absolute;
-  top: 4%;
-  left: 4%;
-  z-index: 2;
-  max-width: 46%;
-  padding: 2px 9px;
-  border-radius: 999px;
-  background: rgb(255 251 245 / 92%);
-  color: #6b4a3c;
-  font-size: clamp(10px, 3cqw, 13px);
-  font-weight: 600;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  pointer-events: none;
-}
-.todo-badge[hidden] { display: none; }
-
-/* 气泡显示期间隐藏待办/纪念日标签，避免遮挡对话。 */
-.todo-badge { transition: opacity .18s ease; }
-.pet-bubble.visible ~ .todo-badge { opacity: 0; }
-
 .todo-badge { left: auto; right: 4%; }
