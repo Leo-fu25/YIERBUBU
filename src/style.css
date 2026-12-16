@@ -527,3 +527,24 @@ h1 {
   transition: none;
   transform: translate(-50%, 0);
 }
+
+.float-text {
+  position: absolute;
+  z-index: 4;
+  transform: translate(-50%, 0);
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgb(255 250 245 / 94%);
+  color: #b04a63;
+  font-size: clamp(11px, 3.2cqw, 14px);
+  font-weight: 750;
+  white-space: nowrap;
+  pointer-events: none;
+  animation: float-text-up 1.15s ease-out forwards;
+}
+
+@keyframes float-text-up {
+  0% { opacity: 0; transform: translate(-50%, 8px) scale(.9); }
+  18% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -28px) scale(1.02); }
+}

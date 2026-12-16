@@ -387,6 +387,10 @@ function anniversaryDaysUntil(date: string, today = new Date()): number | null {
   return null;
 }
 
+function pickLine(lines: readonly string[]): string {
+  return lines[Math.floor(Math.random() * lines.length)] ?? '';
+}
+
 async function startBearScene(
   canvas: HTMLCanvasElement,
   ctx: CanvasRenderingContext2D,
@@ -470,6 +474,7 @@ async function startBearScene(
   let emotionState: EmotionState = 'normal';
   let lastInteractionAt = Date.now();
   let lastEmotionDecayAt = Date.now();
+  let recentBoops: number[] = [];
   let comboEnabled = true;
   let comboCount = 0;
   let lastComboAt = -Infinity;
@@ -916,11 +921,33 @@ async function startBearScene(
     window.setTimeout(() => heart.remove(), 1_200);
   }
 
+  function spawnFloatText(text: string): void {
+    if (reducedMotion.matches || heartLayer.childElementCount >= 14) return;
+    const item = document.createElement('span');
+    item.className = 'float-text';
+    item.textContent = text;
+    item.style.left = `${50 + (Math.random() - 0.5) * 10}%`;
+    item.style.top = `${30 + (Math.random() - 0.5) * 4}%`;
+    heartLayer.append(item);
+    window.setTimeout(() => item.remove(), 1_200);
+  }
+
   function bumpCombo(now: number): void {
     if (!comboEnabled) return;
     if (now - lastComboAt > 700) comboCount = 0;
     comboCount += 1;
     lastComboAt = now;
+    const milestones: Record<number, string> = {
+      10: '10 连击！手速好快',
+      25: '25 连击！节奏起飞',
+      50: '50 连击！键盘要冒烟啦',
+      100: '100 连击！传说级手速！',
+    };
+    if (milestones[comboCount]) {
+      speech.sayText(milestones[comboCount]!, 2_400);
+      for (let i = 0; i < 3; i += 1) window.setTimeout(spawnHeart, i * 80);
+      feelEmotion(1);
+    }
     if (comboCount < 3) return;
     comboLayer.textContent = `${comboCount} 连击`;
     comboLayer.dataset.tier = comboCount >= 50 ? '3' : comboCount >= 25 ? '2' : comboCount >= 10 ? '1' : '0';
@@ -947,7 +974,7 @@ async function startBearScene(
     if (progress < target) return;
     wishChecking = true;
     void tauri.core.invoke<PetProfile>('complete_wish', { todayDay: localDayNumber() })
-      .then((profile) => { applyProfile(profile); feelEmotion(2); speech.say('wish', { force: true }); })
+      .then((profile) => { applyProfile(profile); feelEmotion(2); spawnFloatText('愿望达成 +5 ♥'); speech.say('wish', { force: true }); })
       .catch((error: unknown) => console.error('完成愿望失败', error))
       .finally(() => { wishChecking = false; });
   }
@@ -991,6 +1018,10 @@ async function startBearScene(
     };
     const pool = lines[kind];
     speech.sayText(pool[Math.floor(Math.random() * pool.length)], 2_800);
+    const floatLabels: Record<typeof kind, string> = {
+      tea: '🍵 好喝！', boba: '🧋 好喝！', noodle: '🍜 真香！', drumstick: '🍗 真香！',
+    };
+    spawnFloatText(floatLabels[kind]);
     feelEmotion(2);
     progressDailyEvent('feed');
     const recordKind = kind === 'boba' ? 'boba' : 'tea';
@@ -2185,6 +2216,7 @@ async function startBearScene(
       keys: '50 下敲完啦，小事件完成！+2 亲密度',
     };
     speech.sayText(doneLines[event.kind], 3_200);
+    spawnFloatText('小事件完成 +2 ♥');
     feelEmotion(2);
     for (let i = 0; i < 4; i += 1) window.setTimeout(spawnHeart, i * 80);
     if (tauri) {
@@ -2241,6 +2273,7 @@ async function startBearScene(
     flushStats();
     speech.say('focusDone', { force: true, durationMs: 3_000 });
     feelEmotion(3, true);
+    spawnFloatText('专注完成 +5 ♥');
     playDing();
     for (let i = 0; i < 5; i += 1) window.setTimeout(spawnHeart, i * 90);
     if (tauri) {
@@ -2327,7 +2360,10 @@ async function startBearScene(
     };
     const pool = catchLines[species.id] ?? [`${species.name}上钩啦！`];
     speech.sayText(pool[Math.floor(Math.random() * pool.length)], 1_800);
-    if (species.rare) for (let i = 0; i < 3; i += 1) window.setTimeout(spawnHeart, i * 90);
+    if (species.rare) {
+      spawnFloatText(`稀有鱼！${species.name}`);
+      for (let i = 0; i < 3; i += 1) window.setTimeout(spawnHeart, i * 90);
+    }
     updateFishBadge();
     if (tauri) {
       void tauri.core.invoke<PetProfile>('record_care', { todayDay: localDayNumber(), action: 'fishingCatch' })
@@ -2337,6 +2373,17 @@ async function startBearScene(
   }
 
   function boop(reason: 'boop' | 'ear'): void {
+    const now = performance.now();
+    recentBoops = recentBoops.filter((time) => now - time < 3_000);
+    recentBoops.push(now);
+    if (recentBoops.length >= 5) {
+      recentBoops.length = 0;
+      speech.sayText('别戳啦！再戳我要闹别扭了', 2_600);
+      feelEmotion(-1);
+      applyEmotion('grumpy');
+      window.setTimeout(() => updateEmotion(false), 1_600);
+      return;
+    }
     statsDelta.boops += 1;
     speech.say(reason, { force: true });
     feelEmotion(1);
@@ -2542,8 +2589,17 @@ async function startBearScene(
   });
   window.addEventListener('mouseup', (event) => {
     if (event.button !== 0) return;
-    if (stopCheekPinch()) scheduleMotion();
-    if (stopHeadRub()) scheduleMotion();
+    const cheekEnded = stopCheekPinch();
+    const headEnded = stopHeadRub();
+    if (cheekEnded) {
+      speech.sayText(pickLine(['脸都被你捏红了', '松手啦～', '呼，弹性不错吧']), 2_400);
+      spawnHeart();
+    }
+    if (headEnded) {
+      speech.sayText(pickLine(['摸头真舒服～', '头发要被你摸乱啦', '嘿嘿，谢谢你']), 2_400);
+      spawnHeart();
+    }
+    if (cheekEnded || headEnded) scheduleMotion();
     if (pendingKeyTap) finishKeyTap(!movedPastTap(event, pendingKeyTap.start));
   });
 
