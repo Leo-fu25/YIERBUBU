@@ -515,3 +515,15 @@ h1 {
 .focus-badge[hidden] { display: none; }
 
 .todo-badge { left: auto; right: 4%; }
+
+/* 方案 2：气泡最多两行，长台词分页轮播；measuring 为测高克隆。 */
+.pet-bubble {
+  max-width: min(92%, 420px);
+  text-wrap: wrap;
+}
+.pet-bubble.measuring {
+  visibility: hidden;
+  opacity: 0;
+  transition: none;
+  transform: translate(-50%, 0);
+}

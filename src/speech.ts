@@ -239,7 +239,9 @@ function pick<T>(items: readonly T[]): T {
  */
 export class Speech {
   private readonly bubble: HTMLDivElement;
+  private readonly measurer: HTMLDivElement;
   private hideTimer: number | undefined;
+  private pageTimers: number[] = [];
   private lastShownAt = -Infinity;
   private readonly lastTriggerAt = new Map<SpeechTrigger, number>();
   private greeted = false;
@@ -258,6 +260,10 @@ export class Speech {
     this.bubble.hidden = true;
     this.bubble.setAttribute('aria-hidden', 'true');
     stage.append(this.bubble);
+    this.measurer = document.createElement('div');
+    this.measurer.className = 'pet-bubble measuring';
+    this.measurer.setAttribute('aria-hidden', 'true');
+    stage.append(this.measurer);
   }
 
   setProfile(profile: PetProfile | null | undefined, previousSeenDay?: number | null): void {
@@ -279,9 +285,15 @@ export class Speech {
     this.say('greeting', { force: true });
   }
 
+  private clearPageTimers(): void {
+    for (const timer of this.pageTimers) window.clearTimeout(timer);
+    this.pageTimers = [];
+  }
+
   hide(): void {
     window.clearTimeout(this.hideTimer);
     this.hideTimer = undefined;
+    this.clearPageTimers();
     this.bubble.classList.remove('visible');
     this.bubble.hidden = true;
   }
@@ -366,9 +378,53 @@ export class Speech {
     this.render(template, durationMs);
   }
 
+  /** 把长台词按“最多两行”切页；测高使用与气泡同一样式的隐藏克隆。 */
+  private paginate(text: string): string[] {
+    const measurer = this.measurer;
+    measurer.textContent = text;
+    const style = getComputedStyle(this.bubble);
+    const lineHeight = parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.4 || 19;
+    const extra = (parseFloat(style.paddingTop) || 0) + (parseFloat(style.paddingBottom) || 0)
+      + (parseFloat(style.borderTopWidth) || 0) + (parseFloat(style.borderBottomWidth) || 0);
+    const maxHeight = lineHeight * 2 + extra + 1.5;
+    if (measurer.getBoundingClientRect().height <= maxHeight) return [text];
+    const pages: string[] = [];
+    let rest = text.trim();
+    while (rest) {
+      measurer.textContent = rest;
+      if (measurer.getBoundingClientRect().height <= maxHeight) {
+        pages.push(rest);
+        break;
+      }
+      let low = 1;
+      let high = rest.length;
+      let best = 1;
+      while (low <= high) {
+        const mid = (low + high) >> 1;
+        measurer.textContent = rest.slice(0, mid);
+        if (measurer.getBoundingClientRect().height <= maxHeight) {
+          best = mid;
+          low = mid + 1;
+        } else {
+          high = mid - 1;
+        }
+      }
+      let cut = Math.max(1, best);
+      for (let i = best - 1; i >= Math.max(0, best - 10); i -= 1) {
+        if ('，。！？；、,.!?; '.includes(rest[i] ?? '')) {
+          cut = i + 1;
+          break;
+        }
+      }
+      pages.push(rest.slice(0, cut).trimEnd());
+      rest = rest.slice(cut).trimStart();
+    }
+    return pages.length > 0 ? pages : [text];
+  }
+
   private render(template: string, durationMs: number): void {
     const name = this.nickname.trim();
-    this.bubble.textContent = template
+    const fullText = template
       .replaceAll('{name}', name || '你')
       .replaceAll('{days}', String(this.daysSinceFirst()))
       .replaceAll('{streak}', String(this.profile?.checkinStreak ?? 1))
@@ -377,15 +433,26 @@ export class Speech {
     this.bubble.hidden = false;
     // 连续触发时重新开始淡入：先移除类、强制回流、再加回。
     this.bubble.classList.remove('visible');
+    const pages = this.paginate(fullText);
+    this.bubble.textContent = pages[0] ?? fullText;
     void this.bubble.offsetWidth;
     this.bubble.classList.add('visible');
     window.clearTimeout(this.hideTimer);
+    this.clearPageTimers();
+    const pageMs = 2_400;
+    const totalMs = Math.max(durationMs, pages.length * pageMs);
+    pages.slice(1).forEach((page, index) => {
+      this.pageTimers.push(window.setTimeout(() => {
+        if (this.bubble.classList.contains('visible')) this.bubble.textContent = page;
+      }, (index + 1) * pageMs));
+    });
     this.hideTimer = window.setTimeout(() => {
+      this.clearPageTimers();
       this.bubble.classList.remove('visible');
       this.hideTimer = window.setTimeout(() => {
         if (!this.bubble.classList.contains('visible')) this.bubble.hidden = true;
       }, 260);
-    }, durationMs);
+    }, totalMs);
   }
 
   private daysSinceFirst(): number {
