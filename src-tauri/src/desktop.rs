@@ -413,6 +413,7 @@ struct PetMenuAnchor {
     anchor_x: f64,
     anchor_y: f64,
     area: Option<(f64, f64, f64, f64)>,
+    #[cfg(windows)]
     min_ratio: f64,
 }
 
@@ -1260,6 +1261,10 @@ fn show_settings(app: &AppHandle) -> tauri::Result<()> {
         builder.owner_raw(tray_owner(&tray)?)
     };
     let window = builder.build()?;
+    #[cfg(target_os = "macos")]
+    if desktop.file.lock().unwrap().saved.macos_over_fullscreen {
+        crate::dock_menu::set_overlay(&window, true)?;
+    }
     window.show()?;
     window.set_focus()
 }
@@ -1297,7 +1302,7 @@ fn set_over_fullscreen(app: &AppHandle, enabled: bool) -> tauri::Result<()> {
     } else {
         tauri::ActivationPolicy::Regular
     })?;
-    for label in ["main", "pet-menu"] {
+    for label in ["main", "pet-menu", "settings"] {
         if let Some(window) = app.get_webview_window(label) {
             crate::dock_menu::set_overlay(&window, enabled)?;
         }
@@ -2355,8 +2360,6 @@ fn show_pet_menu(
         area: None,
         #[cfg(windows)]
         min_ratio: scale,
-        #[cfg(target_os = "macos")]
-        min_ratio: 1.0,
     };
     #[cfg(windows)]
     let mut target_size: Option<PhysicalSize<u32>> = None;
@@ -2404,12 +2407,14 @@ fn show_pet_menu(
     desktop
         .pet_menu_expand_left
         .store(expand_left, Ordering::Relaxed);
-    desktop.pet_menu_focused.store(false, Ordering::Relaxed);
 
     let menu = if let Some(existing) = app.get_webview_window("pet-menu") {
+        // Repositioning a key window doesn't emit a second Focused(true).
+        // Keep the first focus event so the next outside click can dismiss it.
         let _ = existing.emit("pet-menu-layout", expand_left);
         existing
     } else {
+        desktop.pet_menu_focused.store(false, Ordering::Relaxed);
         let builder = WebviewWindowBuilder::from_config(app, config)?;
         #[cfg(windows)]
         let builder = builder.owner(window)?;

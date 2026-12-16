@@ -15,6 +15,10 @@ window.addEventListener('load', () => {
 
   function compare(width, character, layout, reverse) {
     const height = Math.round(width * 5 / 6);
+    // Exercise both axes of the typing transform, including a fixed horizontal
+    // position while the bear is still nodding.
+    const shift = reverse ? 18 : -18;
+    const typingPose = { x: shift, y: 4.5 };
     const pair = [reference, current].map(lib => {
       const canvas = document.createElement('canvas');
       canvas.width = width;
@@ -70,7 +74,7 @@ window.addEventListener('load', () => {
           const desk = { mouse: lib.mouseHomeFor(layout), keyboardLayout: layout, devicesFacePet: reverse, pressDepths: depths };
           const paw = { aim: lib.keyPoint(key, .39, reverse, layout), swing: .68, pressDepth: .3 };
           lib.drawBearScene(ctx, paw, paw, desk, character, 'left', { x: 0, y: 0, amount: 0 },
-            null, undefined, 1, null, false, undefined, 1, lib === current);
+            null, undefined, 1, null, false, undefined, typingPose, lib === current);
         });
       }
       release();
@@ -90,7 +94,7 @@ window.addEventListener('load', () => {
         const left = { aim: lib.keyPoint(leftKey, .447, reverse, layout), swing: .093, pressDepth: .447 };
         const right = { aim: lib.keyPoint(rightKey, .929, reverse, layout), swing: .276, pressDepth: .174 };
         lib.drawBearScene(ctx, left, right, desk, character, 'left', { x: -6.35, y: -77.74, amount: 1 },
-          null, undefined, 1, null, false, undefined, .369, lib === current);
+          null, undefined, 1, null, false, undefined, { x: shift * .369, y: 1.66 }, lib === current);
       });
     }
 
@@ -107,7 +111,7 @@ window.addEventListener('load', () => {
             const work = desk(lib);
             if (depth) work.pressDepths.set(lib.keyForCode(code, layout), depth);
             lib.drawBearScene(ctx, null, null, work, character, 'left', { x: 0, y: 0, amount: 0 },
-              null, undefined, 1, null, false, undefined, 0, lib === current);
+              null, undefined, 1, null, false, undefined, undefined, lib === current);
           });
           if (current.scratchPixels() > 128 * 64) throw new Error('Full-size buffer on resume with ' + code);
         }
@@ -120,7 +124,7 @@ window.addEventListener('load', () => {
             const work = desk(lib);
             work.pressDepths.set(lib.keyForCode(code, layout), depth);
             lib.drawBearScene(ctx, null, null, work, character, 'left', { x: 0, y: 0, amount: 0 },
-              null, undefined, 1, null, false, undefined, 0, lib === current);
+              null, undefined, 1, null, false, undefined, undefined, lib === current);
           });
           if (current.scratchPixels() > 128 * 64) throw new Error('Oversized key buffer for ' + code);
           if (code === 'Digit1' && !current.scratchPixels()) throw new Error('Missed obstructed key');
@@ -132,7 +136,7 @@ window.addEventListener('load', () => {
             const work = desk(lib);
             for (const code of codes) work.pressDepths.set(lib.keyForCode(code, layout), depth);
             lib.drawBearScene(ctx, null, null, work, character, 'left', { x: 0, y: 0, amount: 0 },
-              null, undefined, 1, null, false, undefined, 0, lib === current);
+              null, undefined, 1, null, false, undefined, undefined, lib === current);
           });
         }
         if (codes.length === 3 && !(current.scratchPixels() > 0 && current.scratchPixels() <= 128 * 64)) {
@@ -197,9 +201,24 @@ window.addEventListener('load', () => {
         const chair = i > 28 ? lib.fishingChairMotion((i - 28) * .2) : undefined;
         lib.drawBearScene(ctx, i === 6 ? null : paw, i === 5 ? null : paw, desk, character, ['left', 'center', 'right'][i % 3], rub,
           i % 3 ? null : { elapsedMs: i * 123, opacity: .7 }, chair, 1, null, false, undefined,
-          typing ? (i === 1 ? .3 : 1) : 0, lib === current && !chair);
+          typing ? (i === 1 ? { x: shift, y: 1.35 } : typingPose) : undefined, lib === current && !chair);
       });
     }
+    release();
+    // A held mouse button keeps the left paw on the mouse while the other
+    // paw moves in front of the keyboard. Include a turn toward the key.
+    check('type while holding mouse', (lib, ctx) => {
+      const key = lib.keyForCode('KeyP', layout);
+      const mouse = lib.mouseHomeFor(layout);
+      const desk = {
+        mouse, keyboardLayout: layout, devicesFacePet: reverse,
+        mouseButtons: { left: 1, right: 0, middle: 0 }, pressDepths: new Map([[key, 1]]),
+      };
+      const grip = { aim: mouse, swing: 1, pressDepth: .25, mouseGrip: 1 };
+      const paw = { aim: lib.keyPoint(key, 1, reverse, layout), swing: 1, pressDepth: 1 };
+      lib.drawBearScene(ctx, grip, paw, desk, character, 'left', { x: 0, y: 0, amount: 0 },
+        null, undefined, 1, null, false, { x: 12, y: 2 }, typingPose, lib === current);
+    });
     release();
     // The mouse can share a device pixel with the slanted keyboard edge.
     // Cover both travel limits and an overlap beyond the usual pointer range.
@@ -209,7 +228,7 @@ window.addEventListener('load', () => {
         const mouse = { x: home.x + dx, y: home.y + dy };
         const desk = { mouse, keyboardLayout: layout, devicesFacePet: reverse, pressDepths: new Map() };
         lib.drawBearScene(ctx, null, null, desk, character, 'left', { x: 12, y: 5, amount: 1 },
-          null, undefined, 1, null, false, undefined, 0, lib === current);
+          null, undefined, 1, null, false, undefined, undefined, lib === current);
       });
     }
     release();
@@ -237,6 +256,8 @@ window.addEventListener('load', () => {
       for (const [part, x, y] of [['keyboard', 300, 410], ['mouse', mouse.x, mouse.y]]) {
         if (!ctx.getImageData(x, y, 1, 1).data[3]) throw new Error('Missing ' + part + ' without roundRect');
       }
+      // The pressed key has an extra rounded highlight.
+      current.paintKeys(ctx, new Map([[current.keyForCode('KeyH', '87'), 1]]), '一二', false, '87');
     } finally {
       if (native) proto.roundRect = native;
       current.releaseInteractionLayers();
@@ -244,14 +265,69 @@ window.addEventListener('load', () => {
     }
   }
 
+  // Confirm all expected physical keys exist in every layout.
+  function checkTypingTargets(layout) {
+    const codes = [
+      'Escape', ...Array.from({ length: 12 }, (_, i) => 'F' + (i + 1)),
+      ...Array.from('ABCDEFGHIJKLMNOPQRSTUVWXYZ', letter => 'Key' + letter),
+      ...Array.from('0123456789', digit => 'Digit' + digit),
+      'Backquote', 'Minus', 'Equal', 'Backspace', 'Tab', 'BracketLeft', 'BracketRight', 'Backslash',
+      'CapsLock', 'Semicolon', 'Quote', 'Enter', 'ShiftLeft', 'Comma', 'Period', 'Slash', 'ShiftRight',
+      'ControlLeft', 'AltLeft', 'Space', 'Delete', 'Home', 'PageUp', 'PageDown',
+      'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
+    ];
+    for (const code of codes) {
+      if (!current.keyForCode(code, layout)) throw new Error(layout + ' missed ' + code);
+    }
+    for (const key of current.testKeys(layout)) {
+      const { code } = key;
+      if (current.keyPosition(key, false).hand === current.keyPosition(key, true).hand) {
+        throw new Error(layout + ' did not swap hands for ' + code);
+      }
+      if (/^(Arrow|Numpad|NumLock|Delete|Home|End|Insert|Page)/.test(code) && current.isMainTypingKey(key)) {
+        throw new Error(layout + ' misplaced side key ' + code);
+      }
+      if (/^Key/.test(code) && !current.isMainTypingKey(key)) throw new Error(layout + ' misplaced letter ' + code);
+    }
+  }
+
+  // Pressing a right-side key as the chair swivels back used to snap both ears
+  // to their desk positions on the first nonzero quantized head turn.
+  function checkFishingEars() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 600;
+    canvas.height = 500;
+    const ctx = canvas.getContext('2d');
+    const desk = { keyboardLayout: '108', devicesFacePet: false, mouse: current.mouseHomeFor('108'), pressDepths: new Map() };
+    for (const character of ['一二', '布布']) {
+      for (const frame of [23, 24]) {
+        ctx.clearRect(0, 0, 600, 500);
+        const chair = current.fishingChairMotion(1 - frame * 1000 / 60 / 1340);
+        const head = current.drawBearScene(ctx, null, null, desk, character, 'left', { x: 0, y: 0, amount: 0 },
+          null, chair, 1, null, false, { x: 20, y: 2 });
+        // Sample points on the exposed part of each ear in head coordinates.
+        for (const [x, y] of [[85, 24], [200, 53]]) {
+          const point = head.transform.transformPoint({ x, y });
+          if (!ctx.isPointInPath(head.path, x, y) || !ctx.getImageData(point.x, point.y, 1, 1).data[3]) {
+            throw new Error(character + ' lost ear at ' + x + ' on fishing exit frame ' + frame);
+          }
+        }
+      }
+    }
+    canvas.width = 0;
+  }
+
   try {
     checkLegacyCanvas();
+    checkFishingEars();
+    const layouts = ['87', '98', '104', '108'];
+    for (const layout of layouts) checkTypingTargets(layout);
     // Fractional device scales that exercise subpixel key edges.
     compare(337, '一二', '87', false);
     compare(670, '一二', '104', true);
     for (const width of [84, 168, 333, 445, 498, 520, 650, 672, 1008]) {
       for (const name of ['一二', '布布']) {
-        for (const layout of ['87', '98', '104', '108']) {
+        for (const layout of layouts) {
           for (const reverse of [false, true]) compare(width, name, layout, reverse);
         }
       }

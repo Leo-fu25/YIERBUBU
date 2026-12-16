@@ -44,7 +44,7 @@ TS
     echo "export const scratchPixels = () => { const c = keyboardLayer?.scratch.canvas; return c ? c.width * c.height : 0; };" >> "$work/$version/src/keyboard.ts"
     echo 'export const basePixels = () => keyboardLayer ? keyboardLayer.bitmap.width * keyboardLayer.bitmap.height : 0;' >> "$work/$version/src/keyboard.ts"
     cat >> "$work/$version/run.ts" <<'TS'
-export { scratchPixels, basePixels } from './src/keyboard';
+export { scratchPixels, basePixels, isMainTypingKey, keyPosition } from './src/keyboard';
 export { releaseInteractionLayers } from './src/bearScene';
 export { drawEntrance } from './src/entrance';
 export { switchHoldUntil } from './src/characterSwitch';

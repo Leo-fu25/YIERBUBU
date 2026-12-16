@@ -52,9 +52,9 @@ const leftButtonRegion = new Path2D('M -22 -32 L 0 -32 L 0 -6.5 Q -9.5 -6.5 -19 
 const rightButtonRegion = new Path2D('M 0 -32 L 22 -32 L 22 -5 L 19 -5 Q 9.5 -6.5 0 -6.5 Z');
 
 const restGripLocal: Record<'normal' | 'reversed', Readonly<MousePosition>> = {
-  // 正常移动时手落在鼠标下半部分靠近中间的掌托区域；反向时同步落在掌托一侧，不再压到前端按键。
-  normal: { x: 5.5, y: 5.5 },
-  reversed: { x: -3.5, y: 6.0 },
+  // 掌心搭在靠身体一侧的边缘，留出前端的按键和滚轮。
+  normal: { x: 10, y: -4 },
+  reversed: { x: -8, y: 16 },
 };
 
 const buttonVisualLocal: Record<MouseButton, Readonly<MousePosition>> = {
@@ -321,8 +321,9 @@ export function drawMouseClickEffects(
     const drift = effect.driftX * (1 - (1 - t) ** 2);
     const badgeWidth = 36;
     const badgeHeight = 18;
-    const badgeX = clamp(effect.x + drift, badgeWidth / 2 + 6, sceneWidth - badgeWidth / 2 - 6);
-    const badgeY = Math.max(badgeHeight / 2 + 6, effect.y - 12 - rise);
+    // 提示移到鼠标外侧，点击时仍能看见掌尖和按键波纹。
+    const badgeX = clamp(effect.x + drift - 38, badgeWidth / 2 + 8, sceneWidth - badgeWidth / 2 - 6);
+    const badgeY = Math.max(badgeHeight / 2 + 6, effect.y - 57 - rise);
 
     ctx.save();
     ctx.translate(badgeX, badgeY);
