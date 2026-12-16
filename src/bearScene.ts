@@ -26,13 +26,12 @@ export const colors = {
 };
 export type Character = keyof typeof colors;
 
-export type AccessoryKind = 'none' | 'hat' | 'scarf' | 'badge' | 'halo' | 'glasses' | 'santa' | 'birthday';
+export type AccessoryKind = 'none' | 'hat' | 'scarf' | 'badge' | 'halo';
 
 let accessory: AccessoryKind = 'none';
 
 export function applyAccessory(kind: string): void {
-  accessory = kind === 'hat' || kind === 'scarf' || kind === 'badge' || kind === 'halo'
-    || kind === 'glasses' || kind === 'santa' || kind === 'birthday' ? kind : 'none';
+  accessory = kind === 'hat' || kind === 'scarf' || kind === 'badge' || kind === 'halo' ? kind : 'none';
 }
 
 function drawAccessory(ctx: CanvasRenderingContext2D): void {
@@ -119,72 +118,7 @@ function drawAccessory(ctx: CanvasRenderingContext2D): void {
     ctx.ellipse(120, 6, 40, 11, 0, 0, Math.PI * 2);
     ctx.stroke();
     ctx.restore();
-  } else if (accessory === 'glasses') {
-    ctx.save();
-    ctx.strokeStyle = '#4b2e25';
-    ctx.lineWidth = 3.2;
-    ctx.beginPath();
-    ctx.arc(84.5, 109, 17, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(137.5, 109, 17, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(101.5, 106);
-    ctx.quadraticCurveTo(111, 101, 120.5, 106);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(67.5, 106);
-    ctx.lineTo(52, 101);
-    ctx.moveTo(154.5, 106);
-    ctx.lineTo(170, 101);
-    ctx.stroke();
-    ctx.restore();
-  } else if (accessory === 'santa') {
-    ctx.beginPath();
-    ctx.moveTo(120, -14);
-    ctx.bezierCurveTo(134, 0, 148, 14, 156, 28);
-    ctx.bezierCurveTo(138, 34, 102, 34, 84, 28);
-    ctx.bezierCurveTo(92, 14, 104, 0, 120, -14);
-    ctx.closePath();
-    ctx.fillStyle = '#d9383a';
-    ctx.fill();
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.ellipse(120, 29, 39, 9, 0, 0, Math.PI * 2);
-    ctx.fillStyle = '#fffdf8';
-    ctx.fill();
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(120, -17, 8, 0, Math.PI * 2);
-    ctx.fillStyle = '#fffdf8';
-    ctx.fill();
-    ctx.stroke();
-  } else if (accessory === 'birthday') {
-    ctx.beginPath();
-    ctx.moveTo(120, -18);
-    ctx.lineTo(150, 34);
-    ctx.lineTo(90, 34);
-    ctx.closePath();
-    ctx.fillStyle = '#f78fb3';
-    ctx.fill();
-    ctx.stroke();
-    ctx.save();
-    ctx.clip();
-    ctx.strokeStyle = 'rgba(255,255,255,.85)';
-    ctx.lineWidth = 5;
-    for (const x of [84, 104, 124, 144]) {
-      ctx.beginPath();
-      ctx.moveTo(x, 10);
-      ctx.lineTo(x + 32, 44);
-      ctx.stroke();
-    }
-    ctx.restore();
-    ctx.beginPath();
-    ctx.arc(120, -20, 5, 0, Math.PI * 2);
-    ctx.fillStyle = '#ffd166';
-    ctx.fill();
-    ctx.stroke();
+  
   }
 
   ctx.restore();

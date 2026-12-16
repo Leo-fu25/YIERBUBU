@@ -14,7 +14,7 @@ import {
   type UpdateMode,
 } from './desktopApi';
 import { accessories, levelFor, unlockedLevel } from './levels';
-import { defaultTheme, themePresets } from './themeDefaults';
+import { defaultTheme } from './themeDefaults';
 import { changelog, currentVersion } from './changelog';
 import { localDayNumber } from './speech';
 import type { PetProfile, PetStats, ThemeColors } from './desktopApi';
@@ -58,7 +58,6 @@ const nicknameInput = document.querySelector<HTMLInputElement>('#nickname')!;
 const birthdayInput = document.querySelector<HTMLInputElement>('#birthday')!;
 const accessoryList = document.querySelector<HTMLDivElement>('#accessory-list')!;
 const companionSummary = document.querySelector<HTMLDivElement>('#companion-summary')!;
-const themePresetsEl = document.querySelector<HTMLDivElement>('#theme-presets')!;
 const focusTodayEl = document.querySelector<HTMLParagraphElement>('#focus-today')!;
 const weeklyReportEl = document.querySelector<HTMLDivElement>('#weekly-report')!;
 const accessoryLevel = document.querySelector<HTMLSpanElement>('#accessory-level')!;
@@ -74,7 +73,6 @@ const themeInputs: Record<keyof ThemeColors, HTMLInputElement> = {
   bubuBeam: document.querySelector<HTMLInputElement>('#theme-bubu-beam')!,
 };
 let currentAccessory = 'none';
-let currentBirthday = '';
 let currentProfile: PetProfile | undefined;
 const linuxInputLabels: Record<LinuxInputStatus, string> = {
   running: 'X11 全局键鼠同步已就绪，可通过桌宠右键菜单暂停。',
@@ -191,7 +189,6 @@ function displayPreferences(preferences: PetPreferences, overFullscreen?: boolea
   nicknameInput.value = preferences.nickname ?? '';
   birthdayInput.value = preferences.birthday ?? '';
   currentAccessory = preferences.accessory ?? 'none';
-  currentBirthday = preferences.birthday ?? '';
   for (const [key, input] of Object.entries(themeInputs) as [keyof ThemeColors, HTMLInputElement][]) {
     input.value = preferences.theme?.[key] ?? defaultTheme[key];
   }
@@ -475,23 +472,6 @@ void tauri?.window.getCurrentWindow().listen<PetPreferences>('pet-preferences', 
   }
 }).catch(console.error);
 
-function renderThemePresets(): void {
-  themePresetsEl.replaceChildren();
-  for (const preset of themePresets) {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'theme-preset';
-    button.textContent = preset.name;
-    button.addEventListener('click', () => {
-      for (const [key, input] of Object.entries(themeInputs) as [keyof ThemeColors, HTMLInputElement][]) {
-        input.value = preset.theme[key];
-      }
-      saving = saving.then(async () => { await savePreference({ kind: 'theme', value: { ...preset.theme } }); });
-    });
-    themePresetsEl.append(button);
-  }
-}
-
 const weekdayNames = ['日', '一', '二', '三', '四', '五', '六'];
 
 function renderFocusStats(stats?: PetStats): void {
@@ -572,15 +552,7 @@ function renderAccessories(): void {
   accessoryLevel.textContent = `Lv.${level.level} ${level.name}`;
   accessoryList.replaceChildren();
   for (const item of accessories) {
-    const festivalOpen = item.festival === undefined
-      ? true
-      : item.festival === 'christmas'
-        ? new Date().getMonth() === 11
-        : currentBirthday === (() => {
-          const now = new Date();
-          return `${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-        })();
-    const available = item.level <= unlocked && festivalOpen;
+    const available = item.level <= unlocked;
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'accessory-chip';
@@ -591,11 +563,9 @@ function renderAccessories(): void {
     name.textContent = item.name;
     const requirement = document.createElement('span');
     requirement.className = 'acc-req';
-    requirement.textContent = !festivalOpen
-      ? '节日限定'
-      : available
-        ? currentAccessory === item.id ? '佩戴中' : '可佩戴'
-        : `Lv.${item.level} 解锁`;
+    requirement.textContent = available
+      ? currentAccessory === item.id ? '佩戴中' : '可佩戴'
+      : `Lv.${item.level} 解锁`;
     button.append(name, requirement);
     button.addEventListener('click', () => {
       if (!available) return;
@@ -763,5 +733,4 @@ for (const button of tabButtons) {
 window.addEventListener('hashchange', () => activateTab(location.hash.slice(1) || 'appearance', false));
 activateTab(location.hash.slice(1) || 'appearance', false);
 
-renderThemePresets();
 void loadSettings();

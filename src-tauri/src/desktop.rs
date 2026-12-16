@@ -1072,7 +1072,7 @@ pub fn set_pet_preference(
         PreferenceChange::HourlyChime(value) => file.saved.preferences.hourly_chime = value,
         PreferenceChange::Accessory(value) => {
             file.saved.preferences.accessory = match value.as_str() {
-                "hat" | "scarf" | "badge" | "halo" | "glasses" | "santa" | "birthday" => value,
+                "hat" | "scarf" | "badge" | "halo" => value,
                 _ => "none".into(),
             };
         }
