@@ -532,3 +532,7 @@ h1 {
   pointer-events: none;
 }
 .todo-badge[hidden] { display: none; }
+
+/* 气泡显示期间隐藏待办/纪念日标签，避免遮挡对话。 */
+.todo-badge { transition: opacity .18s ease; }
+.pet-bubble.visible ~ .todo-badge { opacity: 0; }
