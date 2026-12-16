@@ -104,6 +104,23 @@
               <span id="accessory-level" class="companion-badge"></span>
             </div>
             <div id="accessory-list" class="accessory-list"></div>
+            <div class="card-head accessory-head">
+              <h2>今日待办（最多 5 条）</h2>
+            </div>
+            <div class="inline-add">
+              <input type="text" id="todo-input" maxlength="30" placeholder="添加一条待办…" autocomplete="off">
+              <button type="button" id="todo-add" class="ghost-button">添加</button>
+            </div>
+            <div id="todo-list" class="todo-list"></div>
+            <div class="card-head accessory-head">
+              <h2>纪念日（最多 3 个）</h2>
+            </div>
+            <div class="inline-add">
+              <input type="text" id="anniv-name" maxlength="12" placeholder="名称" autocomplete="off">
+              <input type="text" id="anniv-date" maxlength="5" placeholder="MM-DD" autocomplete="off">
+              <button type="button" id="anniv-add" class="ghost-button">添加</button>
+            </div>
+            <div id="anniv-list" class="anniv-list"></div>
           </section>
           <section aria-labelledby="theme-title" data-tab="appearance">
             <div class="card-head">
@@ -148,6 +165,8 @@
             <label class="switch-row">整点提醒<input type="checkbox" name="hourlyChime"></label>
             <label class="switch-row">摸鱼音效<input type="checkbox" name="fishSound"></label>
             <label class="switch-row">自动敲击<input type="checkbox" name="fishAuto"></label>
+            <div class="card-head accessory-head"><h2>摸鱼图鉴</h2><span id="fish-dex-count" class="companion-badge"></span></div>
+            <div id="fish-dex" class="fish-dex"></div>
             <label class="switch-row">
               键鼠方向
               <select id="device-direction">

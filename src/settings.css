@@ -652,3 +652,17 @@ section h2 {
 .weekly-bar-track { flex: 1; display: flex; align-items: flex-end; width: 100%; max-width: 22px; border-radius: 6px 6px 3px 3px; background: #f6ebe5; overflow: hidden; }
 .weekly-bar-track i { display: block; width: 100%; border-radius: 6px 6px 0 0; background: linear-gradient(180deg, #f08ba6, #e86a8a); }
 .weekly-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
+.fish-dex { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; padding: 4px 0 8px; }
+.fish-chip { padding: 6px 4px; border: 1px dashed #dfd0c7; border-radius: 9px; background: #fbf5f1; color: #a08a7f; font-size: 11px; text-align: center; }
+.fish-chip.caught { border-style: solid; border-color: #b9dce6; background: #f0fbfd; color: #23606e; font-weight: 600; }
+.inline-add { display: flex; gap: 6px; padding: 4px 0 6px; }
+.inline-add input { flex: 1; min-width: 0; padding: 6px 9px; border: 1px solid #e6d7cf; border-radius: 9px; background: #fbf5f1; font: inherit; font-size: 13px; }
+.inline-add input#anniv-name { flex: 1.4; }
+.inline-add input#anniv-date { flex: 0.8; }
+.todo-list, .anniv-list { display: grid; gap: 4px; padding-bottom: 4px; }
+.todo-row { display: flex; align-items: center; gap: 8px; padding: 4px 0; font-size: 13px; }
+.todo-check { border: 0; background: none; color: #b04a63; font-size: 16px; cursor: pointer; padding: 0 2px; }
+.todo-text { flex: 1; min-width: 0; color: #5f453b; overflow-wrap: anywhere; }
+.todo-text.done { color: #a08a7f; text-decoration: line-through; }
+.todo-remove { border: 0; background: none; color: #c08370; font-size: 12px; cursor: pointer; }

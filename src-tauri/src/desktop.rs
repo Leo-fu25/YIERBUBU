@@ -249,6 +249,8 @@ pub enum CareAction {
     Boop,
     FishingCatch,
     Focus,
+    Event,
+    Todo,
 }
 
 /// 陪伴记忆档案。日序为本地日历日（自 epoch 起的天数），由前端计算，Rust 只做整数比较。
@@ -770,6 +772,14 @@ pub fn record_care(
     }
     if matches!(action, CareAction::Focus) {
         next.intimacy = next.intimacy.saturating_add(5).min(100);
+        next.best_intimacy = next.best_intimacy.max(next.intimacy);
+    }
+    if matches!(action, CareAction::Event) {
+        next.intimacy = next.intimacy.saturating_add(2).min(100);
+        next.best_intimacy = next.best_intimacy.max(next.intimacy);
+    }
+    if matches!(action, CareAction::Todo) {
+        next.intimacy = next.intimacy.saturating_add(1).min(100);
         next.best_intimacy = next.best_intimacy.max(next.intimacy);
     }
     if next != current {
@@ -2040,6 +2050,7 @@ pub enum MenuAction {
     Interact(PetInteraction),
     StartFishing,
     StartFocus,
+    StopFocus,
     Hide,
     Show,
     Pause,
@@ -2113,6 +2124,9 @@ pub fn run_menu_action(app: &AppHandle, action: MenuAction) -> Result<(), String
             }
             MenuAction::StartFocus => {
                 let _ = start_focus(app.clone(), 25);
+            }
+            MenuAction::StopFocus => {
+                let _ = stop_focus(app.clone());
             }
             MenuAction::Hide | MenuAction::Show => {
                 set_visible(&window, &desktop, matches!(action, MenuAction::Show))?;

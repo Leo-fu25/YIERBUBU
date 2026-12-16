@@ -243,6 +243,7 @@ async function loadSettings(): Promise<void> {
     renderCompanion(profile, stats);
     renderWeekly(profile, stats);
     renderFocusStats(stats);
+    renderFishDex();
     displayAutostart(autostart, autostartGameModeEnabled);
     displayMacosInput(macosInput);
     gameMode.hidden = gameModeEnabled === undefined;
@@ -608,6 +609,159 @@ changelogEl.innerHTML = changelog.map((release) => `
   </article>`).join('');
 
 
+interface TodoItem { text: string; doneDay: number | null }
+interface AnniversaryItem { name: string; date: string }
+const fishDexSpecies = [
+  { id: 'small', name: '小鱼' },
+  { id: 'goldfish', name: '金鱼' },
+  { id: 'koi', name: '锦鲤' },
+  { id: 'puffer', name: '河豚' },
+];
+
+function readJson<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) as T : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeJson(key: string, value: unknown): void {
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* ignore */ }
+}
+
+function renderFishDex(): void {
+  const list = document.querySelector<HTMLDivElement>('#fish-dex')!;
+  const count = document.querySelector<HTMLSpanElement>('#fish-dex-count')!;
+  const mask = Number(localStorage.getItem('yierbubu.fishDex') ?? 0) || 0;
+  let unlocked = 0;
+  list.replaceChildren();
+  fishDexSpecies.forEach((species, index) => {
+    const caught = (mask & (1 << index)) !== 0;
+    if (caught) unlocked += 1;
+    const chip = document.createElement('div');
+    chip.className = `fish-chip${caught ? ' caught' : ''}`;
+    chip.textContent = caught ? `🐟 ${species.name}` : '❓ 未解锁';
+    list.append(chip);
+  });
+  count.textContent = `图鉴 ${unlocked}/${fishDexSpecies.length}`;
+}
+
+function renderTodoList(): void {
+  const list = document.querySelector<HTMLDivElement>('#todo-list')!;
+  const todos = readJson<TodoItem[]>('yierbubu.todos', []);
+  const today = localDayNumber();
+  list.replaceChildren();
+  if (todos.length === 0) {
+    const empty = document.createElement('p');
+    empty.className = 'companion-hint';
+    empty.textContent = '还没有待办，桌宠头顶会显示第一条未完成的事。';
+    list.append(empty);
+    return;
+  }
+  todos.forEach((item, index) => {
+    const row = document.createElement('div');
+    row.className = 'todo-row';
+    const check = document.createElement('button');
+    check.type = 'button';
+    check.className = 'todo-check';
+    const done = item.doneDay === today;
+    check.textContent = done ? '☑' : '☐';
+    check.setAttribute('aria-pressed', String(done));
+    check.addEventListener('click', () => {
+      const next = [...readJson<TodoItem[]>('yierbubu.todos', [])];
+      const target = next[index];
+      if (!target) return;
+      const wasDone = target.doneDay === today;
+      target.doneDay = wasDone ? null : today;
+      writeJson('yierbubu.todos', next);
+      renderTodoList();
+      if (!wasDone && tauri) {
+        void tauri.core.invoke('record_care', { todayDay: today, action: 'todo' }).catch(console.error);
+      }
+    });
+    const text = document.createElement('span');
+    text.className = done ? 'todo-text done' : 'todo-text';
+    text.textContent = item.text;
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'todo-remove';
+    remove.textContent = '删除';
+    remove.addEventListener('click', () => {
+      const next = readJson<TodoItem[]>('yierbubu.todos', []).filter((_, i) => i !== index);
+      writeJson('yierbubu.todos', next);
+      renderTodoList();
+    });
+    row.append(check, text, remove);
+    list.append(row);
+  });
+}
+
+function renderAnnivList(): void {
+  const list = document.querySelector<HTMLDivElement>('#anniv-list')!;
+  const items = readJson<AnniversaryItem[]>('yierbubu.anniversaries', []);
+  list.replaceChildren();
+  if (items.length === 0) {
+    const empty = document.createElement('p');
+    empty.className = 'companion-hint';
+    empty.textContent = '添加后会显示距离纪念日还有几天（7 天内显示在桌宠头顶）。';
+    list.append(empty);
+    return;
+  }
+  items.forEach((item, index) => {
+    const row = document.createElement('div');
+    row.className = 'todo-row';
+    const text = document.createElement('span');
+    text.className = 'todo-text';
+    text.textContent = `${item.name} · ${item.date}`;
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'todo-remove';
+    remove.textContent = '删除';
+    remove.addEventListener('click', () => {
+      const next = readJson<AnniversaryItem[]>('yierbubu.anniversaries', []).filter((_, i) => i !== index);
+      writeJson('yierbubu.anniversaries', next);
+      renderAnnivList();
+    });
+    row.append(text, remove);
+    list.append(row);
+  });
+}
+
+function setupTodoControls(): void {
+  const todoInput = document.querySelector<HTMLInputElement>('#todo-input')!;
+  document.querySelector<HTMLButtonElement>('#todo-add')!.addEventListener('click', () => {
+    const text = todoInput.value.trim();
+    if (!text) return;
+    const todos = readJson<TodoItem[]>('yierbubu.todos', []);
+    if (todos.length >= 5) return;
+    todos.push({ text, doneDay: null });
+    writeJson('yierbubu.todos', todos);
+    todoInput.value = '';
+    renderTodoList();
+  });
+  todoInput.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') { event.preventDefault(); document.querySelector<HTMLButtonElement>('#todo-add')!.click(); }
+  });
+  const annivName = document.querySelector<HTMLInputElement>('#anniv-name')!;
+  const annivDate = document.querySelector<HTMLInputElement>('#anniv-date')!;
+  document.querySelector<HTMLButtonElement>('#anniv-add')!.addEventListener('click', () => {
+    const name = annivName.value.trim();
+    const date = annivDate.value.trim();
+    if (!name || !/^\d{2}-\d{2}$/.test(date)) return;
+    const items = readJson<AnniversaryItem[]>('yierbubu.anniversaries', []);
+    if (items.length >= 3) return;
+    items.push({ name, date });
+    writeJson('yierbubu.anniversaries', items);
+    annivName.value = '';
+    annivDate.value = '';
+    renderAnnivList();
+  });
+  renderTodoList();
+  renderAnnivList();
+}
+
 function dayLabel(day: number): string {
   const date = new Date(day * 86_400_000);
   return `${date.getUTCMonth() + 1}月${date.getUTCDate()}日`;
@@ -733,4 +887,5 @@ for (const button of tabButtons) {
 window.addEventListener('hashchange', () => activateTab(location.hash.slice(1) || 'appearance', false));
 activateTab(location.hash.slice(1) || 'appearance', false);
 
+setupTodoControls();
 void loadSettings();

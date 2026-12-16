@@ -325,6 +325,12 @@ export class Speech {
     return pick(['晚上好，{name}', '今天也辛苦啦，{name}']);
   }
 
+  /** 直接说一段自定义台词（用于每日小事件、运势签、稀有鱼提示等）。 */
+  sayText(template: string, durationMs = 3_200): void {
+    if (!this.enabled) return;
+    this.render(template, durationMs);
+  }
+
   private render(template: string, durationMs: number): void {
     const name = this.nickname.trim();
     this.bubble.textContent = template

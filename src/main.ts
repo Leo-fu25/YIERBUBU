@@ -271,6 +271,108 @@ function approach(value: number, target: number, blend: number, tolerance: numbe
   return Math.abs(next - target) < tolerance ? target : next;
 }
 
+interface FishSpecies {
+  id: string;
+  name: string;
+  weight: number;
+  rare: boolean;
+}
+
+const fishSpecies: readonly FishSpecies[] = [
+  { id: 'small', name: '小鱼', weight: 70, rare: false },
+  { id: 'goldfish', name: '金鱼', weight: 15, rare: true },
+  { id: 'koi', name: '锦鲤', weight: 10, rare: true },
+  { id: 'puffer', name: '河豚', weight: 5, rare: true },
+];
+
+type DailyEventKind = 'headRuby' | 'feed' | 'catch' | 'boop' | 'keys';
+
+interface DailyEventDef {
+  kind: DailyEventKind;
+  text: string;
+  target: number;
+}
+
+const dailyEvents: readonly DailyEventDef[] = [
+  { kind: 'headRuby', text: '今天的小事件：摸摸我的头嘛～', target: 1 },
+  { kind: 'feed', text: '今天的小事件：给我投喂一杯吧！', target: 1 },
+  { kind: 'catch', text: '今天的小事件：陪我摸鱼，点中 3 条小鱼！', target: 3 },
+  { kind: 'boop', text: '今天的小事件：戳戳我的头打个招呼～', target: 1 },
+  { kind: 'keys', text: '今天的小事件：认真敲 50 下键盘，我陪你！', target: 50 },
+];
+
+const fortunes: readonly { level: string; text: string }[] = [
+  { level: '大吉', text: '今天怎么摸鱼都不会被发现' },
+  { level: '中吉', text: '敲键盘会有好事发生' },
+  { level: '小吉', text: '适合摸一摸桌宠' },
+  { level: '吉', text: '今天记得多喝水' },
+  { level: '末吉', text: '摸鱼要挑时机哦' },
+  { level: '宜摸鱼', text: '鱼塘今天很热闹' },
+  { level: '宜早睡', text: '晚上别熬太晚' },
+  { level: '平', text: '平平淡淡才是真' },
+];
+
+function readStoredJson<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) as T : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeStoredJson(key: string, value: unknown): void {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function fishDexMask(): number {
+  try {
+    return Number(localStorage.getItem('yierbubu.fishDex') ?? 0) || 0;
+  } catch {
+    return 0;
+  }
+}
+
+function pickFishSpecies(): FishSpecies {
+  const total = fishSpecies.reduce((sum, item) => sum + item.weight, 0);
+  let roll = Math.random() * total;
+  for (const item of fishSpecies) {
+    roll -= item.weight;
+    if (roll <= 0) return item;
+  }
+  return fishSpecies[0];
+}
+
+function markFishCaught(id: string): void {
+  const index = fishSpecies.findIndex((item) => item.id === id);
+  if (index < 0) return;
+  const mask = fishDexMask() | (1 << index);
+  try { localStorage.setItem('yierbubu.fishDex', String(mask)); } catch { /* ignore */ }
+}
+
+interface TodoItem { text: string; doneDay: number | null }
+interface AnniversaryItem { name: string; date: string }
+
+function anniversaryDaysUntil(date: string, today = new Date()): number | null {
+  const match = /^(\d{2})-(\d{2})$/.exec(date.trim());
+  if (!match) return null;
+  const month = Number(match[1]) - 1;
+  const day = Number(match[2]);
+  if (month < 0 || month > 11 || day < 1 || day > 31) return null;
+  const start = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  for (const year of [today.getFullYear(), today.getFullYear() + 1]) {
+    const target = new Date(year, month, day);
+    if (target.getMonth() !== month) continue;
+    const diff = Math.round((target.getTime() - start.getTime()) / 86_400_000);
+    if (diff >= 0) return diff;
+  }
+  return null;
+}
+
 async function startBearScene(
   canvas: HTMLCanvasElement,
   ctx: CanvasRenderingContext2D,
@@ -296,6 +398,10 @@ async function startBearScene(
   focusBadge.className = 'focus-badge';
   focusBadge.hidden = true;
   stage.append(focusBadge);
+  const todoBadge = document.createElement('div');
+  todoBadge.className = 'todo-badge';
+  todoBadge.hidden = true;
+  stage.append(todoBadge);
   const projectionControl = document.querySelector<HTMLInputElement>('#pet-key-projection')!;
   const layoutControl = document.querySelector<HTMLSelectElement>('#pet-keyboard-layout');
   const projectionLayer = document.querySelector<HTMLDivElement>('#key-projections')!;
@@ -346,6 +452,9 @@ async function startBearScene(
   let focusUntil = 0;
   let focusTimer: number | undefined;
   let focusMinutes = 25;
+  let focusMode: 'focus' | 'break' | null = null;
+  let focusRound = 0;
+  let eventProgress = 0;
   let comboEnabled = true;
   let comboCount = 0;
   let lastComboAt = -Infinity;
@@ -855,6 +964,7 @@ async function startBearScene(
     if (!tauri || exitStartedAt !== null) return;
     statsDelta.feeds += 1;
     speech.say('feed', { force: true });
+    progressDailyEvent('feed');
     void tauri.core.invoke<PetProfile>('feed_pet', { todayDay: localDayNumber(), kind })
       .then((profile) => { applyProfile(profile); maybeCompleteWish(); })
       .catch((error: unknown) => console.error('投喂失败', error));
@@ -1160,6 +1270,7 @@ async function startBearScene(
     lastActivityAt = now;
     updateSceneLabel();
     speech.greet();
+    window.setTimeout(() => startDailyEventIfNeeded(), 2_800);
   }
 
   function updateCharacterSwitch(now: number): void {
@@ -1535,6 +1646,7 @@ async function startBearScene(
     const now = performance.now();
     bumpCombo(now);
     statsDelta.keys += 1;
+    progressDailyEvent('keys');
     if (statsDelta.keys % 25 === 0) maybeCompleteWish();
     if (now - lastKeyPressAt > rapidKeyGapMs) typingStartedAt = now;
     lastKeyPressAt = now;
@@ -1809,41 +1921,152 @@ async function startBearScene(
     }
   }
 
-  function finishFocus(): void {
-    focusUntil = 0;
+  function playDing(): void {
+    try {
+      fishAudio ??= new AudioContext();
+      if (fishAudio.state === 'suspended') void fishAudio.resume();
+      const now = fishAudio.currentTime;
+      for (const [offset, freq] of [[0, 660], [0.16, 880]] as const) {
+        const osc = fishAudio.createOscillator();
+        const gain = fishAudio.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, now + offset);
+        gain.gain.setValueAtTime(0.0001, now + offset);
+        gain.gain.exponentialRampToValueAtTime(0.12, now + offset + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + offset + 0.22);
+        osc.connect(gain).connect(fishAudio.destination);
+        osc.start(now + offset);
+        osc.stop(now + offset + 0.24);
+      }
+    } catch (error) {
+      console.error('播放提示音失败', error);
+    }
+  }
+
+  function todayEvent(): DailyEventDef {
+    return dailyEvents[localDayNumber() % dailyEvents.length];
+  }
+
+  function startDailyEventIfNeeded(): void {
+    const today = localDayNumber();
+    try {
+      if (localStorage.getItem('yierbubu.eventShownDay') === String(today)) return;
+      localStorage.setItem('yierbubu.eventShownDay', String(today));
+    } catch { return; }
+    const event = todayEvent();
+    if (eventProgress >= event.target) return;
+    speech.sayText(event.text, 4_200);
+  }
+
+  function progressDailyEvent(kind: DailyEventKind): void {
+    const today = localDayNumber();
+    const event = todayEvent();
+    if (event.kind !== kind) return;
+    try {
+      if (localStorage.getItem('yierbubu.eventDoneDay') === String(today)) return;
+    } catch { /* ignore */ }
+    eventProgress += 1;
+    if (eventProgress < event.target) return;
+    try { localStorage.setItem('yierbubu.eventDoneDay', String(today)); } catch { /* ignore */ }
+    speech.sayText('今日小事件完成！+2 亲密度', 3_200);
+    for (let i = 0; i < 4; i += 1) window.setTimeout(spawnHeart, i * 80);
+    if (tauri) {
+      void tauri.core.invoke<PetProfile>('record_care', { todayDay: today, action: 'event' })
+        .then((profile) => { applyProfile(profile); })
+        .catch((error: unknown) => console.error('记录每日小事件失败', error));
+    }
+  }
+
+  function maybeDailyFortune(): void {
+    const today = localDayNumber();
+    try {
+      if (localStorage.getItem('yierbubu.fortuneDay') === String(today)) return;
+      localStorage.setItem('yierbubu.fortuneDay', String(today));
+    } catch { return; }
+    const fortune = fortunes[today % fortunes.length];
+    speech.sayText(`今日运势：${fortune.level} · ${fortune.text}`, 4_200);
+  }
+
+  function updateTodoBadge(): void {
+    const today = localDayNumber();
+    const todos = readStoredJson<TodoItem[]>('yierbubu.todos', []);
+    const undone = todos.find((item) => item.doneDay !== today);
+    if (undone) {
+      todoBadge.textContent = `📝 ${undone.text}`;
+      todoBadge.title = undone.text;
+      todoBadge.hidden = false;
+      return;
+    }
+    const anniversaries = readStoredJson<AnniversaryItem[]>('yierbubu.anniversaries', []);
+    for (const item of anniversaries) {
+      const days = anniversaryDaysUntil(item.date);
+      if (days === null || days > 7) continue;
+      todoBadge.textContent = days === 0 ? `🎂 今天是 ${item.name}` : `🎂 ${item.name} 还有 ${days} 天`;
+      todoBadge.title = todoBadge.textContent;
+      todoBadge.hidden = false;
+      return;
+    }
+    todoBadge.hidden = true;
+  }
+
+  function completeFocusRound(): void {
     window.clearInterval(focusTimer);
     focusTimer = undefined;
-    focusBadge.hidden = true;
+    focusMode = null;
     statsDelta.focusSessions += 1;
-    speech.say('focusDone', { force: true, durationMs: 3_000 });
     flushStats();
+    speech.say('focusDone', { force: true, durationMs: 3_000 });
+    playDing();
     for (let i = 0; i < 5; i += 1) window.setTimeout(spawnHeart, i * 90);
     if (tauri) {
       void tauri.core.invoke<PetProfile>('record_care', { todayDay: localDayNumber(), action: 'focus' })
         .then((profile) => { applyProfile(profile); })
         .catch((error: unknown) => console.error('记录专注奖励失败', error));
     }
+    focusRound += 1;
+    const breakMinutes = focusRound % 4 === 0 ? 15 : 5;
+    focusMode = 'break';
+    focusUntil = Date.now() + breakMinutes * 60_000;
+    speech.sayText(`${focusRound % 4 === 0 ? '长' : '短'}休息 ${breakMinutes} 分钟，起来动一动吧～`, 3_600);
+    updateFocusBadge();
+    focusTimer = window.setInterval(updateFocusBadge, 1000);
+  }
+
+  function completeBreak(): void {
+    window.clearInterval(focusTimer);
+    focusTimer = undefined;
+    focusMode = null;
+    focusUntil = 0;
+    focusBadge.hidden = true;
+    playDing();
+    speech.sayText('休息结束，准备好就再开一轮专注吧', 3_000);
   }
 
   function updateFocusBadge(): void {
-    if (focusUntil <= 0) { focusBadge.hidden = true; return; }
+    if (focusMode === null || focusUntil <= 0) { focusBadge.hidden = true; return; }
     const remainingMs = focusUntil - Date.now();
-    if (remainingMs <= 0) { finishFocus(); return; }
+    if (remainingMs <= 0) {
+      if (focusMode === 'focus') completeFocusRound();
+      else completeBreak();
+      return;
+    }
     const totalSeconds = Math.ceil(remainingMs / 1000);
     const mm = String(Math.floor(totalSeconds / 60)).padStart(2, '0');
     const ss = String(totalSeconds % 60).padStart(2, '0');
     focusBadge.hidden = false;
-    focusBadge.textContent = `🍅 专注 ${mm}:${ss}`;
+    focusBadge.textContent = focusMode === 'focus' ? `🍅 专注 ${mm}:${ss}` : `☕ 休息 ${mm}:${ss}`;
   }
 
   function handleFocusState(state: { active: boolean; untilMs: number; minutes: number }): void {
     window.clearInterval(focusTimer);
     focusTimer = undefined;
     if (!state.active) {
+      focusMode = null;
       focusUntil = 0;
       focusBadge.hidden = true;
       return;
     }
+    focusMode = 'focus';
     focusUntil = state.untilMs;
     focusMinutes = state.minutes;
     speech.focusMinutes = state.minutes;
@@ -1867,7 +2090,11 @@ async function startBearScene(
     fishToday += 1;
     bumpCombo(now);
     playKnockSound(auto);
-    speech.say('catch', { force: true, durationMs: 1_200 });
+    const species = pickFishSpecies();
+    markFishCaught(species.id);
+    progressDailyEvent('catch');
+    speech.sayText(species.rare ? `稀有！${species.name}上钩啦！` : `${species.name}上钩啦！`, 1_600);
+    if (species.rare) for (let i = 0; i < 3; i += 1) window.setTimeout(spawnHeart, i * 90);
     updateFishBadge();
     if (tauri) {
       void tauri.core.invoke<PetProfile>('record_care', { todayDay: localDayNumber(), action: 'fishingCatch' })
@@ -1879,6 +2106,7 @@ async function startBearScene(
   function boop(reason: 'boop' | 'ear'): void {
     statsDelta.boops += 1;
     speech.say(reason, { force: true });
+    progressDailyEvent('boop');
     spawnHeart();
     if (tauri) {
       void tauri.core.invoke<PetProfile>('record_care', { todayDay: localDayNumber(), action: 'boop' })
@@ -2004,6 +2232,7 @@ async function startBearScene(
           return;
         }
         lastHeadTapAt = tapNow;
+        maybeDailyFortune();
         cadence.input();
         canvas.setPointerCapture(event.pointerId);
         headRubGesture = { pointerId: event.pointerId, start: point, offset: { x: 0, y: 0 } };
@@ -2014,6 +2243,7 @@ async function startBearScene(
         canvas.classList.add('head-rubbing');
         status.textContent = `正在揉${character}的头`;
         speech.say('headRub');
+        progressDailyEvent('headRuby');
         statsDelta.headRubs += 1;
         spawnHeart();
         if (tauri) {
@@ -2293,6 +2523,8 @@ async function startBearScene(
   window.addEventListener('resize', resizeCanvas);
   restartRestTimer(performance.now());
   window.setInterval(flushStats, 30_000);
+  window.setInterval(updateTodoBadge, 5_000);
+  updateTodoBadge();
   window.setInterval(() => {
     if (fishAuto && activeIdle?.kind === 'fishing' && exitStartedAt === null) catchFish(true);
     updateFishBadge();

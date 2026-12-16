@@ -13,6 +13,23 @@ export interface ReleaseNote {
 /** 应用内「更新」页的数据源；新增版本时在这里追加一条。 */
 export const changelog: readonly ReleaseNote[] = [
   {
+    version: '0.2.3',
+    date: '2026-12-16',
+    summary: '每日小事件、运势签、摸鱼图鉴、番茄钟循环与待办纪念日',
+    sections: [
+      {
+        title: '新增',
+        items: [
+          '每日随机小事件：每天第一次出场随机触发摸头 / 投喂 / 摸鱼 / 戳头 / 敲键任务，完成 +2 亲密度',
+          '每日运势签：每天第一次摸头抽一签（大吉 / 宜摸鱼 / 宜早睡等）',
+          '摸鱼图鉴与稀有鱼：小鱼 / 金鱼 / 锦鲤 / 河豚，稀有鱼额外爱心；设置页交互标签展示图鉴进度',
+          '番茄钟增强：完成后自动进入 5 分钟短休，每 4 轮 15 分钟长休，带提示音；右键菜单可结束专注/休息',
+          '今日待办（最多 5 条）与纪念日（最多 3 个）：桌宠头顶显示未完成待办或 7 天内纪念日倒计时，完成待办 +1 亲密度',
+        ],
+      },
+    ],
+  },
+  {
     version: '0.2.2',
     date: '2026-12-15',
     summary: '陪伴周报、番茄钟统计与修复',
@@ -193,4 +210,4 @@ export const changelog: readonly ReleaseNote[] = [
   },
 ];
 
-export const currentVersion = '0.2.2';
+export const currentVersion = '0.2.3';
