@@ -536,3 +536,5 @@ h1 {
 /* 气泡显示期间隐藏待办/纪念日标签，避免遮挡对话。 */
 .todo-badge { transition: opacity .18s ease; }
 .pet-bubble.visible ~ .todo-badge { opacity: 0; }
+
+.todo-badge { left: auto; right: 4%; }

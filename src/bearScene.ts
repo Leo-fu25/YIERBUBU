@@ -629,11 +629,20 @@ function drawHead(
         ctx.stroke();
       }
       if (currentEmotion === 'excited') {
-        ctx.fillStyle = ink;
-        ctx.beginPath();
-        ctx.arc(74, 99, 1.8, 0, Math.PI * 2);
-        ctx.arc(148, 99, 1.8, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.fillStyle = '#f5b301';
+        for (const [starX, starY] of [[71, 94], [151, 94]] as const) {
+          ctx.beginPath();
+          for (let i = 0; i < 8; i += 1) {
+            const radius = i % 2 === 0 ? 4.4 : 1.9;
+            const angle = -Math.PI / 2 + (i * Math.PI) / 4;
+            const px = starX + Math.cos(angle) * radius;
+            const py = starY + Math.sin(angle) * radius;
+            if (i === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.closePath();
+          ctx.fill();
+        }
       }
       ctx.restore();
     } else {
@@ -646,8 +655,8 @@ function drawHead(
         ctx.lineCap = 'round';
         ctx.beginPath();
         if (currentEmotion === 'lonely') {
-          ctx.moveTo(76, 97); ctx.lineTo(89, 101);
-          ctx.moveTo(146, 97); ctx.lineTo(133, 101);
+          ctx.moveTo(76, 101); ctx.lineTo(89, 96);
+          ctx.moveTo(146, 101); ctx.lineTo(133, 96);
         } else {
           ctx.moveTo(76, 94); ctx.lineTo(90, 99);
           ctx.moveTo(146, 94); ctx.lineTo(132, 99);

@@ -1983,6 +1983,13 @@ async function startBearScene(
   }
 
   function initEmotion(): void {
+    const debugEmotion = new URLSearchParams(location.search).get('emotion');
+    if (debugEmotion && ['normal', 'happy', 'excited', 'lonely', 'grumpy'].includes(debugEmotion)) {
+      emotionScore = debugEmotion === 'excited' ? 7 : debugEmotion === 'happy' ? 4 : debugEmotion === 'lonely' ? -1 : debugEmotion === 'grumpy' ? -3 : 1;
+      lastEmotionDecayAt = Date.now();
+      updateEmotion(false);
+      return;
+    }
     try {
       const raw = localStorage.getItem('yierbubu.emotion');
       if (raw) {
@@ -2644,6 +2651,7 @@ async function startBearScene(
   if (adaptive) watchPixelRatio();
   new ResizeObserver(resizeCanvas).observe(canvas);
   window.addEventListener('resize', resizeCanvas);
+  if (!tauri) initEmotion();
   restartRestTimer(performance.now());
   window.setInterval(flushStats, 30_000);
   window.setInterval(updateTodoBadge, 5_000);
