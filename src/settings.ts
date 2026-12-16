@@ -13,7 +13,8 @@ import {
   type RestReminderPreferences,
   type UpdateMode,
 } from './desktopApi';
-import { accessories, levelFor, unlockedLevel } from './levels';
+import { accessories, DAILY_INTIMACY_CAP, levelFor, unlockedLevel } from './levels';
+import { moodMeter } from './mood';
 import { defaultTheme } from './themeDefaults';
 import { changelog, currentVersion } from './changelog';
 import { localDayNumber } from './speech';
@@ -549,7 +550,7 @@ function themeValue(): ThemeColors {
 function renderAccessories(): void {
   const profile = currentProfile;
   const unlocked = profile ? unlockedLevel(profile.bestIntimacy ?? 0, profile.intimacy) : 1;
-  const level = levelFor(profile?.intimacy ?? 30);
+  const level = levelFor(profile?.intimacy ?? 0);
   accessoryLevel.textContent = `Lv.${level.level} ${level.name}`;
   accessoryList.replaceChildren();
   for (const item of accessories) {
@@ -780,17 +781,17 @@ const titleRules: TitleRule[] = [
   { name: '摸头学徒', kind: 'headRubs', target: 10, action: '摸头', format: (n) => `${n} 次` },
   { name: '键盘新手', kind: 'keys', target: 100, action: '敲键', format: (n) => `${n} 次` },
   { name: '摸鱼新手', kind: 'fishingMs', target: 60, action: '摸鱼', format: (n) => formatDuration(n * 1000) },
-  { name: '亲近', kind: 'intimacy', target: 50, action: '提升亲密度', format: (n) => `${n} 点` },
+  { name: '亲近', kind: 'intimacy', target: 40, action: '提升亲密度', format: (n) => `${n} 点` },
   { name: '头号粉丝', kind: 'headRubs', target: 100, action: '摸头', format: (n) => `${n} 次` },
   { name: '投喂小能手', kind: 'feeds', target: 10, action: '投喂', format: (n) => `${n} 次` },
   { name: '摸鱼熟练工', kind: 'fishingMs', target: 600, action: '摸鱼', format: (n) => formatDuration(n * 1000) },
   { name: '键帽常客', kind: 'keys', target: 1000, action: '敲键', format: (n) => `${n} 次` },
-  { name: '要好', kind: 'intimacy', target: 70, action: '提升亲密度', format: (n) => `${n} 点` },
+  { name: '要好', kind: 'intimacy', target: 60, action: '提升亲密度', format: (n) => `${n} 点` },
   { name: '投喂达人', kind: 'feeds', target: 30, action: '投喂', format: (n) => `${n} 次` },
   { name: '摸头大师', kind: 'headRubs', target: 500, action: '摸头', format: (n) => `${n} 次` },
   { name: '摸鱼王', kind: 'fishingMs', target: 3600, action: '摸鱼', format: (n) => formatDuration(n * 1000) },
   { name: '卷王', kind: 'keys', target: 10_000, action: '敲键', format: (n) => `${n} 次` },
-  { name: '形影不离', kind: 'intimacy', target: 90, action: '提升亲密度', format: (n) => `${n} 点` },
+  { name: '形影不离', kind: 'intimacy', target: 80, action: '提升亲密度', format: (n) => `${n} 点` },
 ];
 
 function renderCompanion(profile?: PetProfile, stats?: PetStats): void {
@@ -800,12 +801,19 @@ function renderCompanion(profile?: PetProfile, stats?: PetStats): void {
   const total = stats?.total ?? today;
   const intimacy = Math.max(0, Math.min(100, profile.intimacy));
   const level = levelFor(intimacy);
-  let mood = intimacy < 30 ? '低落' : intimacy >= 70 ? '开心' : '一般';
+  const spanToNext = level.next === null ? 0 : level.next - level.floor;
+  const levelPercent = level.next === null ? 100 : Math.round(((intimacy - level.floor) / Math.max(1, spanToNext)) * 100);
+  const levelHint = level.next === null || level.nextName === null
+    ? `已达到最高等级「${level.name}」`
+    : `本级进度 ${intimacy - level.floor}/${spanToNext} · 距 Lv.${level.level + 1}「${level.nextName}」还差 ${level.next - intimacy} 点`;
+  const dailyEarned = Math.max(0, Math.min(DAILY_INTIMACY_CAP, profile.intimacyEarnedToday ?? 0));
+  let moodScore = 0;
   try {
-    const saved = JSON.parse(localStorage.getItem('yierbubu.emotion') || 'null') as { state?: string } | null;
-    const labels: Record<string, string> = { happy: '开心', excited: '超开心', normal: '平静', lonely: '有点孤单', grumpy: '闹别扭' };
-    if (saved?.state && labels[saved.state]) mood = labels[saved.state];
+    const saved = JSON.parse(localStorage.getItem('yierbubu.emotion') || 'null') as { score?: number } | null;
+    if (saved && typeof saved.score === 'number' && Number.isFinite(saved.score)) moodScore = saved.score;
   } catch { /* ignore */ }
+  const mood = moodMeter(moodScore);
+  const moodHint = mood.nextLabel ? `再互动 ${mood.toNext} 点 → ${mood.nextLabel}` : '已经是最开心啦';
   const first = profile.firstSeenDay != null ? dayLabel(profile.firstSeenDay) : '未知';
   const span = profile.firstSeenDay != null ? Math.max(1, localDayNumber() - profile.firstSeenDay + 1) : 1;
   const wishLabels = { headRubs: ['摸摸头', 5, '次'], feed: ['投喂', 1, '次'], fishing: ['摸鱼', 60, '秒'], keys: ['敲键', 300, '次'] } as const;
@@ -821,11 +829,14 @@ function renderCompanion(profile?: PetProfile, stats?: PetStats): void {
   const nextHint = nextRule ? `再${nextRule.action} ${nextRule.format(Math.max(1, Math.ceil(nextRule.target - valueOf(nextRule))))} → 「${nextRule.name}」` : '已解锁全部称号';
   companionSummary.innerHTML = `
     <div class="companion-hero">
-      <div class="companion-hero-top"><span>Lv.${level.level} ${level.name} · 亲密度 <strong>${intimacy}</strong>/100</span><span class="companion-mood">心情：${mood}</span></div>
-      <div class="companion-bar"><i style="width:${intimacy}%"></i></div>
+      <div class="companion-hero-top"><span>Lv.${level.level} ${level.name} · 亲密度 <strong>${intimacy}</strong>/100</span><span class="companion-mood">心情：${mood.label}</span></div>
+      <div class="companion-bar"><i style="width:${levelPercent}%"></i></div>
+      <div class="companion-hint">${levelHint} · 今日已获得 ${dailyEarned}/${DAILY_INTIMACY_CAP} 点</div>
+      <div class="companion-mood-row"><span>心情 ${mood.score > 0 ? '+' : ''}${mood.score}</span><span class="companion-hint">${moodHint}</span></div>
+      <div class="companion-bar mood mood-${mood.state}"><i style="width:${mood.percent}%"></i></div>
       <div class="companion-meta">初识 ${first} · 陪伴第 ${span} 天 · 连续陪伴 ${profile.checkinStreak} 天（最佳 ${profile.bestStreak} 天）<br>连续投喂 ${profile.feedStreak} 天 · 累计投喂 ${profile.totalFeeds} 次</div>
     </div>
-    ${wish ? `<div class="companion-card"><div class="companion-card-head"><span>今日愿望</span><span class="companion-badge${profile.wishDone ? ' done' : ''}">${profile.wishDone ? '已达成' : '进行中'}</span></div><div class="companion-wish-label">${wish[0]} ${wish[1]} ${wish[2]}</div><div class="companion-bar wish"><i style="width:${Math.round((wishValue / wish[1]) * 100)}%"></i></div><div class="companion-hint">${wishValue}/${wish[1]} · 完成 +5 亲密度</div></div>` : ''}
+    ${wish ? `<div class="companion-card"><div class="companion-card-head"><span>今日愿望</span><span class="companion-badge${profile.wishDone ? ' done' : ''}">${profile.wishDone ? '已达成' : '进行中'}</span></div><div class="companion-wish-label">${wish[0]} ${wish[1]} ${wish[2]}</div><div class="companion-bar wish"><i style="width:${Math.round((wishValue / wish[1]) * 100)}%"></i></div><div class="companion-hint">${wishValue}/${wish[1]} · 完成 +5 亲密度（计入每日上限）</div></div>` : ''}
     <div class="companion-stats-grid">
       <div><span>敲键</span><strong>${today.keys}</strong></div>
       <div><span>摸头</span><strong>${today.headRubs}</strong></div>

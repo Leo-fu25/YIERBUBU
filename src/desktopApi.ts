@@ -69,6 +69,8 @@ export interface PetProfile {
   checkinStreak: number;
   bestStreak: number;
   bestIntimacy: number;
+  /** 今日通过互动获得的有效亲密度（每日上限见 levels.ts DAILY_INTIMACY_CAP）。 */
+  intimacyEarnedToday: number;
   wishDay: number | null;
   wishKind: WishKind | null;
   wishDone: boolean;

@@ -273,6 +273,8 @@ pub struct Profile {
     best_streak: u32,
     #[serde(default)]
     best_intimacy: u32,
+    /// 今日通过互动实际获得的亲密度，用于每日上限。
+    intimacy_earned_today: u32,
     wish_day: Option<u32>,
     wish_kind: Option<WishKind>,
     wish_done: bool,
@@ -282,7 +284,23 @@ fn default_intimacy() -> u32 {
     30
 }
 
+/// 每日通过互动最多获得的亲密度（与前端 levels.ts 的 DAILY_INTIMACY_CAP 保持一致）。
+const DAILY_INTIMACY_CAP: u32 = 20;
+
 impl Profile {
+    /// 增加亲密度：受每日上限与 100 封顶约束，返回实际增加的点数。
+    fn grant_intimacy(&mut self, points: u32) -> u32 {
+        let remaining = DAILY_INTIMACY_CAP.saturating_sub(self.intimacy_earned_today);
+        let room = 100u32.saturating_sub(self.intimacy);
+        let gained = points.min(remaining).min(room);
+        if gained > 0 {
+            self.intimacy = self.intimacy.saturating_add(gained);
+            self.best_intimacy = self.best_intimacy.max(self.intimacy);
+            self.intimacy_earned_today = self.intimacy_earned_today.saturating_add(gained);
+        }
+        gained
+    }
+
     /// 跨天时重置"今日"计数，并为新一天安排愿望。
     fn roll_day(&mut self, today: u32) {
         if self.care_day != Some(today) {
@@ -290,6 +308,7 @@ impl Profile {
             self.feeds_today = 0;
             self.rub_points_today = 0;
             self.fish_points_today = 0;
+            self.intimacy_earned_today = 0;
         }
         if self.wish_day != Some(today) {
             self.wish_day = Some(today);
@@ -653,7 +672,7 @@ pub fn touch_profile(desktop: State<'_, Desktop>, today_day: u32) -> Result<Prof
             next.first_seen_day = Some(today_day);
             next.last_seen_day = Some(today_day);
             next.days_used = 1;
-            next.intimacy = 30;
+            next.intimacy = 0;
             next.checkin_streak = 1;
             next.best_streak = 1;
             next.roll_day(today_day);
@@ -668,7 +687,9 @@ pub fn touch_profile(desktop: State<'_, Desktop>, today_day: u32) -> Result<Prof
                 next.days_used = next.days_used.max(1).saturating_add(1);
                 let missed = today_day - last - 1;
                 if missed >= 2 {
-                    next.intimacy = next.intimacy.saturating_sub(5 * missed.min(20));
+                    // 偶尔断签不至于掉级太多：缺席越久扣得越多，单次最多扣 10 点。
+                    let penalty = (missed - 1).min(5) * 2;
+                    next.intimacy = next.intimacy.saturating_sub(penalty);
                 }
                 next.checkin_streak = if last.saturating_add(1) == today_day && next.checkin_streak > 0 {
                     next.checkin_streak.saturating_add(1)
@@ -712,16 +733,13 @@ pub fn feed_pet(
     if next.first_seen_day.is_none() {
         next.first_seen_day = Some(today_day);
         next.days_used = 1;
-        next.intimacy = 30;
+        next.intimacy = 0;
     }
     next.last_seen_day = Some(today_day);
     next.roll_day(today_day);
     let first_today = next.last_fed_day != Some(today_day);
-    next.intimacy = next
-        .intimacy
-        .saturating_add(if first_today { 5 } else { 3 })
-        .min(100);
-    next.best_intimacy = next.best_intimacy.max(next.intimacy);
+    // 每日第一杯 +5，续杯 +1；都受每日亲密度上限约束。
+    next.grant_intimacy(if first_today { 5 } else { 1 });
     if first_today {
         next.feed_streak = if next.last_fed_day == Some(today_day.saturating_sub(1)) {
             next.feed_streak.saturating_add(1)
@@ -757,31 +775,26 @@ pub fn record_care(
     if next.first_seen_day.is_none() {
         next.first_seen_day = Some(today_day);
         next.days_used = 1;
-        next.intimacy = 30;
+        next.intimacy = 0;
     }
     next.last_seen_day = Some(today_day);
     next.roll_day(today_day);
-    if matches!(action, CareAction::HeadRub) && next.rub_points_today < 10 {
+    if matches!(action, CareAction::HeadRub) && next.rub_points_today < 6 {
         next.rub_points_today += 1;
-        next.intimacy = next.intimacy.saturating_add(1).min(100);
-        next.best_intimacy = next.best_intimacy.max(next.intimacy);
+        next.grant_intimacy(1);
     }
-    if matches!(action, CareAction::FishingCatch) && next.fish_points_today < 5 {
+    if matches!(action, CareAction::FishingCatch) && next.fish_points_today < 4 {
         next.fish_points_today += 1;
-        next.intimacy = next.intimacy.saturating_add(1).min(100);
-        next.best_intimacy = next.best_intimacy.max(next.intimacy);
+        next.grant_intimacy(1);
     }
     if matches!(action, CareAction::Focus) {
-        next.intimacy = next.intimacy.saturating_add(5).min(100);
-        next.best_intimacy = next.best_intimacy.max(next.intimacy);
+        next.grant_intimacy(5);
     }
     if matches!(action, CareAction::Event) {
-        next.intimacy = next.intimacy.saturating_add(2).min(100);
-        next.best_intimacy = next.best_intimacy.max(next.intimacy);
+        next.grant_intimacy(2);
     }
     if matches!(action, CareAction::Todo) {
-        next.intimacy = next.intimacy.saturating_add(1).min(100);
-        next.best_intimacy = next.best_intimacy.max(next.intimacy);
+        next.grant_intimacy(1);
     }
     if next != current {
         file.saved.profile = next;
@@ -806,8 +819,7 @@ pub fn complete_wish(desktop: State<'_, Desktop>, today_day: u32) -> Result<Prof
     }
     let mut next = current;
     next.wish_done = true;
-    next.intimacy = next.intimacy.saturating_add(5).min(100);
-    next.best_intimacy = next.best_intimacy.max(next.intimacy);
+    next.grant_intimacy(5);
     file.saved.profile = next;
     if let Some(task) = file.pending_save.take() {
         task.abort();
@@ -3294,6 +3306,21 @@ mod tests {
         assert_eq!(visible(legacy, 2.0, 0, 0).unwrap().x, 100.0);
         assert!(visible(Position { x: 1870, ..legacy }, 1.0, 0, 0).is_some());
         assert!(visible(Position { x: 1871, ..legacy }, 1.0, 0, 0).is_none());
+    }
+
+    #[test]
+    fn intimacy_respects_daily_cap_and_resets_on_new_day() {
+        let mut profile = Profile::default();
+        assert_eq!(profile.grant_intimacy(15), 15);
+        assert_eq!(profile.grant_intimacy(10), 5);
+        assert_eq!(profile.intimacy, 20);
+        assert_eq!(profile.intimacy_earned_today, 20);
+        assert_eq!(profile.best_intimacy, 20);
+        assert_eq!(profile.grant_intimacy(5), 0);
+        profile.roll_day(100);
+        assert_eq!(profile.intimacy_earned_today, 0);
+        assert_eq!(profile.grant_intimacy(5), 5);
+        assert_eq!(profile.intimacy, 25);
     }
 
     #[test]

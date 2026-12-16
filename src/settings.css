@@ -461,6 +461,14 @@ h2 {
 .companion-bar { height: 8px; margin: 8px 0 6px; border-radius: 999px; background: #f2e2da; overflow: hidden; }
 .companion-bar i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #f08ba6, #e86a8a); }
 .companion-bar.wish i { background: linear-gradient(90deg, #f3c67a, #e8a94a); }
+.companion-mood-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-top: 6px; color: #725347; font-size: 12px; }
+.companion-mood-row .companion-hint { margin-top: 0; }
+.companion-bar.mood { margin-top: 4px; }
+.companion-bar.mood i { background: linear-gradient(90deg, #9bb7d4, #6f95c2); }
+.companion-bar.mood.mood-happy i { background: linear-gradient(90deg, #f3c67a, #f0a04b); }
+.companion-bar.mood.mood-excited i { background: linear-gradient(90deg, #f08ba6, #e86a8a); }
+.companion-bar.mood.mood-lonely i,
+.companion-bar.mood.mood-grumpy i { background: linear-gradient(90deg, #c8b8cf, #9d8bb0); }
 .companion-meta { color: #725347; font-size: 12px; line-height: 1.7; }
 .companion-card { padding: 10px 14px; border: 1px solid #f0e4dd; border-radius: 12px; background: #fffdfa; }
 .companion-card-head { display: flex; align-items: center; justify-content: space-between; color: #725347; font-size: 13px; font-weight: 650; }

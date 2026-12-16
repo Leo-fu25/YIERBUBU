@@ -3,7 +3,11 @@ export interface LevelInfo {
   name: string;
   floor: number;
   next: number | null;
+  nextName: string | null;
 }
+
+/** 每日通过互动最多获得的亲密度，避免一天刷满。 */
+export const DAILY_INTIMACY_CAP = 20;
 
 const levelTable = [
   { level: 1, name: '初识', floor: 0 },
@@ -15,12 +19,13 @@ const levelTable = [
 
 export function levelFor(intimacy: number): LevelInfo {
   const value = Math.max(0, Math.min(100, intimacy));
-  let current = levelTable[0];
-  for (const entry of levelTable) {
-    if (value >= entry.floor) current = entry;
+  let index = 0;
+  for (let i = 0; i < levelTable.length; i += 1) {
+    if (value >= levelTable[i].floor) index = i;
   }
-  const next = levelTable.find((entry) => entry.floor > value);
-  return { ...current, next: next ? next.floor : null };
+  const current = levelTable[index];
+  const next = levelTable[index + 1];
+  return { ...current, next: next ? next.floor : null, nextName: next?.name ?? null };
 }
 
 export type AccessoryId = 'none' | 'hat' | 'scarf' | 'badge' | 'halo';
