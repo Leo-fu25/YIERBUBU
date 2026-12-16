@@ -9,7 +9,7 @@ import {
   type MouseButton, type MouseClickEffect, type MousePosition,
 } from './mouse';
 import {
-  applyAccessory, drawBearScene, drawSceneChair, releaseInteractionLayers, scene,
+  applyAccessory, applyEmotion, drawBearScene, drawSceneChair, releaseInteractionLayers, scene,
   type Character, type HeadHitArea, type HeadRubMotion, type PawMotion,
 } from './bearScene';
 import { drawFishingFrame, fishingEntryFrame, fishingFrameMs } from './fishing';
@@ -455,6 +455,11 @@ async function startBearScene(
   let focusMode: 'focus' | 'break' | null = null;
   let focusRound = 0;
   let eventProgress = 0;
+  type EmotionState = 'normal' | 'happy' | 'excited' | 'lonely' | 'grumpy';
+  let emotionScore = 0;
+  let emotionState: EmotionState = 'normal';
+  let lastInteractionAt = Date.now();
+  let lastEmotionDecayAt = Date.now();
   let comboEnabled = true;
   let comboCount = 0;
   let lastComboAt = -Infinity;
@@ -566,6 +571,7 @@ async function startBearScene(
       void core.invoke<PetProfile>('touch_profile', { todayDay: localDayNumber() })
         .then((profile) => {
           applyProfile(profile);
+          initEmotion();
           scheduleChime();
         })
         .catch((error: unknown) => console.error('读取陪伴档案失败', error));
@@ -927,7 +933,7 @@ async function startBearScene(
     if (progress < target) return;
     wishChecking = true;
     void tauri.core.invoke<PetProfile>('complete_wish', { todayDay: localDayNumber() })
-      .then((profile) => { applyProfile(profile); speech.say('wish', { force: true }); })
+      .then((profile) => { applyProfile(profile); feelEmotion(2); speech.say('wish', { force: true }); })
       .catch((error: unknown) => console.error('完成愿望失败', error))
       .finally(() => { wishChecking = false; });
   }
@@ -964,6 +970,7 @@ async function startBearScene(
     if (!tauri || exitStartedAt !== null) return;
     statsDelta.feeds += 1;
     speech.say('feed', { force: true });
+    feelEmotion(2);
     progressDailyEvent('feed');
     void tauri.core.invoke<PetProfile>('feed_pet', { todayDay: localDayNumber(), kind })
       .then((profile) => { applyProfile(profile); maybeCompleteWish(); })
@@ -1360,7 +1367,9 @@ async function startBearScene(
     if (!force && isManualInteractionActive()) return;
     pendingSleep = false;
     if (activeIdle !== null) {
-      speech.say('wake');
+      if (emotionState === 'lonely' || emotionState === 'grumpy') speech.sayText('你终于理我了…', 2_600);
+      else speech.say('wake');
+      feelEmotion(1);
       beginIdleExit(now, false, false);
       scheduleIdleTick(now);
       scheduleMotion();
@@ -1921,6 +1930,90 @@ async function startBearScene(
     }
   }
 
+  function emotionForScore(score: number): EmotionState {
+    if (score >= 6) return 'excited';
+    if (score >= 3) return 'happy';
+    if (score >= 0) return 'normal';
+    if (score >= -2) return 'lonely';
+    return 'grumpy';
+  }
+
+  function saveEmotion(): void {
+    try {
+      localStorage.setItem('yierbubu.emotion', JSON.stringify({
+        score: emotionScore,
+        state: emotionState,
+        lastTouch: lastInteractionAt,
+      }));
+    } catch { /* ignore */ }
+  }
+
+  function updateEmotion(spoken = false): void {
+    const next = emotionForScore(emotionScore);
+    const changed = next !== emotionState;
+    emotionState = next;
+    applyEmotion(next);
+    speech.mood = next === 'happy' || next === 'excited' ? 'high' : next === 'lonely' || next === 'grumpy' ? 'low' : 'normal';
+    saveEmotion();
+    if (spoken && changed && (next === 'happy' || next === 'excited')) {
+      const lines = next === 'excited'
+        ? ['今天心情超好！', '感觉充满电啦！', '开心得想转圈圈']
+        : ['嘿嘿，心情变好了', '今天有点开心', '被哄好了～'];
+      speech.sayText(lines[Math.floor(Math.random() * lines.length)], 2_600);
+    }
+  }
+
+  function feelEmotion(delta: number, spoken = false): void {
+    emotionScore = Math.max(-4, Math.min(8, emotionScore + delta));
+    lastInteractionAt = Date.now();
+    lastEmotionDecayAt = Date.now();
+    updateEmotion(spoken);
+  }
+
+  function initEmotion(): void {
+    try {
+      const raw = localStorage.getItem('yierbubu.emotion');
+      if (raw) {
+        const data = JSON.parse(raw) as { score?: number; lastTouch?: number };
+        emotionScore = Number(data.score) || 0;
+        lastInteractionAt = Number(data.lastTouch) || Date.now();
+        const hoursAway = (Date.now() - lastInteractionAt) / 3_600_000;
+        if (hoursAway > 2) emotionScore = Math.max(-4, emotionScore - Math.floor(hoursAway / 2));
+      }
+    } catch { /* ignore */ }
+    lastEmotionDecayAt = Date.now();
+    updateEmotion(false);
+  }
+
+  function decayEmotion(): void {
+    const now = Date.now();
+    const intervals = Math.floor((now - lastEmotionDecayAt) / (25 * 60_000));
+    if (intervals <= 0) return;
+    lastEmotionDecayAt = now;
+    if (now - lastInteractionAt < 25 * 60_000) return;
+    const previous = emotionState;
+    emotionScore = Math.max(-4, emotionScore - intervals);
+    updateEmotion(false);
+    if (previous !== emotionState && (emotionState === 'lonely' || emotionState === 'grumpy')
+      && !isHidden() && exitStartedAt === null && !activeIdle) {
+      speech.sayText(emotionState === 'grumpy' ? '哼，都不理我…' : '有点无聊，理理我嘛…', 3_000);
+    }
+  }
+
+  function chatter(): void {
+    if (isHidden() || exitStartedAt !== null || activeIdle || speech.liveText() !== null) return;
+    if (Math.random() > 0.12) return;
+    const hour = new Date().getHours();
+    const todayKeys = todayStatsBase.keys + statsDelta.keys;
+    const options: string[] = [];
+    if (emotionState === 'lonely' || emotionState === 'grumpy') options.push('理理我嘛…', '摸摸我的头好不好', '有点想你了');
+    if (hour === 11 || hour === 12) options.push('快到饭点啦，记得吃饭', '中午吃什么好呢');
+    if (hour >= 18 && hour <= 22) options.push('今天辛苦啦，早点休息', '晚上好，今天过得怎么样');
+    if (todayKeys > 0) options.push(`今天已经敲了 ${todayKeys} 下键盘啦`, '累了就歇一会儿，我陪着你');
+    if (options.length === 0) options.push('要不要开个番茄钟专注一下？', '我在这儿陪你呢', '记得多喝水哦', '坐久了站起来走走吧');
+    speech.sayText(options[Math.floor(Math.random() * options.length)], 3_200);
+  }
+
   function playDing(): void {
     try {
       fishAudio ??= new AudioContext();
@@ -1969,6 +2062,7 @@ async function startBearScene(
     if (eventProgress < event.target) return;
     try { localStorage.setItem('yierbubu.eventDoneDay', String(today)); } catch { /* ignore */ }
     speech.sayText('今日小事件完成！+2 亲密度', 3_200);
+    feelEmotion(2);
     for (let i = 0; i < 4; i += 1) window.setTimeout(spawnHeart, i * 80);
     if (tauri) {
       void tauri.core.invoke<PetProfile>('record_care', { todayDay: today, action: 'event' })
@@ -2016,6 +2110,7 @@ async function startBearScene(
     statsDelta.focusSessions += 1;
     flushStats();
     speech.say('focusDone', { force: true, durationMs: 3_000 });
+    feelEmotion(3, true);
     playDing();
     for (let i = 0; i < 5; i += 1) window.setTimeout(spawnHeart, i * 90);
     if (tauri) {
@@ -2092,6 +2187,7 @@ async function startBearScene(
     playKnockSound(auto);
     const species = pickFishSpecies();
     markFishCaught(species.id);
+    feelEmotion(species.rare ? 2 : 1);
     progressDailyEvent('catch');
     speech.sayText(species.rare ? `稀有！${species.name}上钩啦！` : `${species.name}上钩啦！`, 1_600);
     if (species.rare) for (let i = 0; i < 3; i += 1) window.setTimeout(spawnHeart, i * 90);
@@ -2106,6 +2202,7 @@ async function startBearScene(
   function boop(reason: 'boop' | 'ear'): void {
     statsDelta.boops += 1;
     speech.say(reason, { force: true });
+    feelEmotion(1);
     progressDailyEvent('boop');
     spawnHeart();
     if (tauri) {
@@ -2244,6 +2341,7 @@ async function startBearScene(
         status.textContent = `正在揉${character}的头`;
         speech.say('headRub');
         progressDailyEvent('headRuby');
+        feelEmotion(1);
         statsDelta.headRubs += 1;
         spawnHeart();
         if (tauri) {
@@ -2524,6 +2622,8 @@ async function startBearScene(
   restartRestTimer(performance.now());
   window.setInterval(flushStats, 30_000);
   window.setInterval(updateTodoBadge, 5_000);
+  window.setInterval(decayEmotion, 60_000);
+  window.setInterval(chatter, 60_000);
   updateTodoBadge();
   window.setInterval(() => {
     if (fishAuto && activeIdle?.kind === 'fishing' && exitStartedAt === null) catchFish(true);

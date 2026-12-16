@@ -28,6 +28,15 @@ export type Character = keyof typeof colors;
 
 export type AccessoryKind = 'none' | 'hat' | 'scarf' | 'badge' | 'halo';
 
+export type EmotionKind = 'normal' | 'happy' | 'excited' | 'lonely' | 'grumpy';
+
+let currentEmotion: EmotionKind = 'normal';
+
+export function applyEmotion(value: string): void {
+  currentEmotion = value === 'happy' || value === 'excited' || value === 'lonely' || value === 'grumpy'
+    ? value : 'normal';
+}
+
 let accessory: AccessoryKind = 'none';
 
 export function applyAccessory(kind: string): void {
@@ -609,9 +618,43 @@ function drawHead(
     } else if (eatPose) {
       drawNoodleEye(ctx, 84.5, centered ? 109 : 108.5, eatPose.blink);
       drawNoodleEye(ctx, 137.5, centered ? 109 : 109.5, eatPose.blink);
+    } else if (currentEmotion === 'happy' || currentEmotion === 'excited') {
+      ctx.save();
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 3.2;
+      ctx.lineCap = 'round';
+      for (const [eyeX, eyeY] of [[84.5, centered ? 109 : 108.5], [137.5, centered ? 109 : 109.5]] as const) {
+        ctx.beginPath();
+        ctx.arc(eyeX, eyeY + 2, 6.5, Math.PI * 1.12, Math.PI * 1.88);
+        ctx.stroke();
+      }
+      if (currentEmotion === 'excited') {
+        ctx.fillStyle = ink;
+        ctx.beginPath();
+        ctx.arc(74, 99, 1.8, 0, Math.PI * 2);
+        ctx.arc(148, 99, 1.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
     } else {
       oval(ctx, 84.5, centered ? 109 : 108.5, centered ? 7 : 6.9, 7.2);
       oval(ctx, 137.5, centered ? 109 : 109.5, centered ? 7 : 7.1, 7.2);
+      if (currentEmotion === 'lonely' || currentEmotion === 'grumpy') {
+        ctx.save();
+        ctx.strokeStyle = ink;
+        ctx.lineWidth = 2.6;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        if (currentEmotion === 'lonely') {
+          ctx.moveTo(76, 97); ctx.lineTo(89, 101);
+          ctx.moveTo(146, 97); ctx.lineTo(133, 101);
+        } else {
+          ctx.moveTo(76, 94); ctx.lineTo(90, 99);
+          ctx.moveTo(146, 94); ctx.lineTo(132, 99);
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
     }
     if (phone && phone.browAlpha > 0.01) drawPhoneBrows(ctx, phone.browAlpha);
     if (whistle) {

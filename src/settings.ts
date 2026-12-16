@@ -800,7 +800,12 @@ function renderCompanion(profile?: PetProfile, stats?: PetStats): void {
   const total = stats?.total ?? today;
   const intimacy = Math.max(0, Math.min(100, profile.intimacy));
   const level = levelFor(intimacy);
-  const mood = intimacy < 30 ? '低落' : intimacy >= 70 ? '开心' : '一般';
+  let mood = intimacy < 30 ? '低落' : intimacy >= 70 ? '开心' : '一般';
+  try {
+    const saved = JSON.parse(localStorage.getItem('yierbubu.emotion') || 'null') as { state?: string } | null;
+    const labels: Record<string, string> = { happy: '开心', excited: '超开心', normal: '平静', lonely: '有点孤单', grumpy: '闹别扭' };
+    if (saved?.state && labels[saved.state]) mood = labels[saved.state];
+  } catch { /* ignore */ }
   const first = profile.firstSeenDay != null ? dayLabel(profile.firstSeenDay) : '未知';
   const span = profile.firstSeenDay != null ? Math.max(1, localDayNumber() - profile.firstSeenDay + 1) : 1;
   const wishLabels = { headRubs: ['摸摸头', 5, '次'], feed: ['投喂', 1, '次'], fishing: ['摸鱼', 60, '秒'], keys: ['敲键', 300, '次'] } as const;

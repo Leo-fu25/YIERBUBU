@@ -13,6 +13,26 @@ export interface ReleaseNote {
 /** 应用内「更新」页的数据源；新增版本时在这里追加一条。 */
 export const changelog: readonly ReleaseNote[] = [
   {
+    version: '0.2.4',
+    date: '2026-12-16',
+    summary: '情绪系统与更丰富的人性化对话',
+    sections: [
+      {
+        title: '新增',
+        items: [
+          '情绪系统：心情分 平静 / 开心 / 超开心 / 有点孤单 / 闹别扭，互动（摸头 / 投喂 / 摸鱼 / 专注 / 愿望）会变好，长时间不理会会变孤单甚至闹别扭',
+          '情绪表情：开心/超开心时眯眼笑，孤单/闹别扭时眉眼下垂或皱眉；设置页陪伴摘要的「心情」同步显示',
+          '主动搭话：一边工作一边偶尔开口（饭点提醒、晚上问候、今天敲了多少键盘、情绪低落求关注等）',
+          '对话扩充：每种互动/待机/语气新增多条台词；醒来时会看心情说话',
+        ],
+      },
+      {
+        title: '修复',
+        items: ['待办/纪念日标签在气泡显示期间自动隐藏，不再挡对话'],
+      },
+    ],
+  },
+  {
     version: '0.2.3',
     date: '2026-12-16',
     summary: '每日小事件、运势签、摸鱼图鉴、番茄钟循环与待办纪念日',
@@ -210,4 +230,4 @@ export const changelog: readonly ReleaseNote[] = [
   },
 ];
 
-export const currentVersion = '0.2.3';
+export const currentVersion = '0.2.4';
