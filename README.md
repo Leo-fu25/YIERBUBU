@@ -31,8 +31,8 @@
 本仓库是基于上游 [RedIce007/YIERBUBU](https://github.com/RedIce007/YIERBUBU) v0.2.0 的非官方定制分支，遵循 MIT License，保留原作者署名与原始文档。
 
 ### 下载
-- 已发布的稳定版见 [Releases](https://github.com/Leo-fu25/YIERBUBU/releases)（`v0.2.0`，Windows 10/11 x64）
-- 最新定制功能在分支 `feat/companion-v023`（**v0.2.4**，含情绪系统、番茄钟、周报、待办/纪念日、每日事件、运势签、摸鱼图鉴等）
+- 最新安装包见 [Releases](https://github.com/Leo-fu25/YIERBUBU/releases)（当前 **v0.2.4**，Windows 10/11 x64）
+- 开发分支 `feat/companion-v023` 已合并进 `main`
 - Windows 7 适配在独立分支 `fix/win7-support-v020` 实验进行，暂未合并
 
 ### 陪伴定制功能
