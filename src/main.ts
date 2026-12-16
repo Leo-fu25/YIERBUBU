@@ -309,7 +309,11 @@ const fortunes: readonly { level: string; text: string }[] = [
   { level: '末吉', text: '摸鱼要挑时机哦' },
   { level: '宜摸鱼', text: '鱼塘今天很热闹' },
   { level: '宜早睡', text: '晚上别熬太晚' },
+  { level: '宜专注', text: '开一个番茄钟试试吧' },
+  { level: '宜投喂', text: '今天适合来杯热茶' },
   { level: '平', text: '平平淡淡才是真' },
+  { level: '小凶', text: '小心键帽敲飞，慢一点' },
+  { level: '大吉', text: '有好事发生在敲键盘的人身上' },
 ];
 
 function readStoredJson<T>(key: string, fallback: T): T {
@@ -966,13 +970,21 @@ async function startBearScene(
     }, Math.max(1_000, next.getTime() - now.getTime()));
   }
 
-  function feedPet(kind: 'tea' | 'boba'): void {
+  function feedPet(kind: 'tea' | 'boba' | 'noodle' | 'drumstick'): void {
     if (!tauri || exitStartedAt !== null) return;
     statsDelta.feeds += 1;
-    speech.say('feed', { force: true });
+    const lines: Record<typeof kind, readonly string[]> = {
+      tea: ['热茶暖暖的，谢谢 {name}', '呼～温度刚刚好', '这杯茶真香，慢慢喝'],
+      boba: ['珍珠真Q，谢谢 {name}', '奶茶！今天有口福了', '吸溜～珍珠最好吃了'],
+      noodle: ['泡面！我要开动了', '吸溜吸溜～真香', '热乎乎的泡面最棒了'],
+      drumstick: ['鸡腿！谢谢 {name}', '啊呜一口，好香', '这个鸡腿烤得刚刚好'],
+    };
+    const pool = lines[kind];
+    speech.sayText(pool[Math.floor(Math.random() * pool.length)], 2_800);
     feelEmotion(2);
     progressDailyEvent('feed');
-    void tauri.core.invoke<PetProfile>('feed_pet', { todayDay: localDayNumber(), kind })
+    const recordKind = kind === 'boba' ? 'boba' : 'tea';
+    void tauri.core.invoke<PetProfile>('feed_pet', { todayDay: localDayNumber(), kind: recordKind })
       .then((profile) => { applyProfile(profile); maybeCompleteWish(); })
       .catch((error: unknown) => console.error('投喂失败', error));
   }
@@ -2061,7 +2073,14 @@ async function startBearScene(
     eventProgress += 1;
     if (eventProgress < event.target) return;
     try { localStorage.setItem('yierbubu.eventDoneDay', String(today)); } catch { /* ignore */ }
-    speech.sayText('今日小事件完成！+2 亲密度', 3_200);
+    const doneLines: Record<DailyEventKind, string> = {
+      headRuby: '头被摸得好舒服，小事件完成啦！+2 亲密度',
+      feed: '吃饱喝足，小事件完成啦！+2 亲密度',
+      catch: '摸鱼任务完成！+2 亲密度',
+      boop: '被你戳到啦，小事件完成！+2 亲密度',
+      keys: '50 下敲完啦，小事件完成！+2 亲密度',
+    };
+    speech.sayText(doneLines[event.kind], 3_200);
     feelEmotion(2);
     for (let i = 0; i < 4; i += 1) window.setTimeout(spawnHeart, i * 80);
     if (tauri) {
@@ -2189,7 +2208,14 @@ async function startBearScene(
     markFishCaught(species.id);
     feelEmotion(species.rare ? 2 : 1);
     progressDailyEvent('catch');
-    speech.sayText(species.rare ? `稀有！${species.name}上钩啦！` : `${species.name}上钩啦！`, 1_600);
+    const catchLines: Record<string, readonly string[]> = {
+      small: ['小鱼上钩啦！', '又一条小鱼，再来！', '嘿嘿，小鱼别跑'],
+      goldfish: ['金鱼！亮闪闪的', '金鱼上钩啦，好漂亮', '哇，是金鱼！'],
+      koi: ['稀有！锦鲤上钩啦！今天运气不错', '锦鲤！快许个愿', '居然是锦鲤，太幸运了'],
+      puffer: ['稀有！河豚鼓起来了', '河豚！小心别被扎到', '河豚上钩啦，圆滚滚的'],
+    };
+    const pool = catchLines[species.id] ?? [`${species.name}上钩啦！`];
+    speech.sayText(pool[Math.floor(Math.random() * pool.length)], 1_800);
     if (species.rare) for (let i = 0; i < 3; i += 1) window.setTimeout(spawnHeart, i * 90);
     updateFishBadge();
     if (tauri) {
@@ -2542,8 +2568,7 @@ async function startBearScene(
       scheduleMotion();
     });
     void petWindow.listen<string>('pet-interact', ({ payload }) => {
-      if (payload === 'tea' || payload === 'boba') feedPet(payload);
-      else if (payload === 'noodle' || payload === 'drumstick') feedPet('tea');
+      if (payload === 'tea' || payload === 'boba' || payload === 'noodle' || payload === 'drumstick') feedPet(payload);
       if (isShortIdle(payload)) triggerInteraction(payload);
     });
     void petWindow.listen('pet-exit', () => {
