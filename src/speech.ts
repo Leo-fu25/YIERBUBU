@@ -143,6 +143,13 @@ const tonePhrases: Record<Exclude<SpeechTone, 'default'>, Partial<Record<SpeechT
   },
 };
 
+const bubbleReplies: Record<SpeechTone, readonly string[]> = {
+  default: ['嗯嗯，我在听', '真的吗？', '嘿嘿，然后呢？', '你说的我都记住啦', '好呀好呀', '嗯！我会陪你的', '哦哦，原来是这样', '我在呢，怎么啦'],
+  roast: ['就这？', '行吧行吧', '说得也是', '你又开始了', '我听着呢，继续说', '嗯，有道理（并不）'],
+  gentle: ['嗯，我在听呢', '谢谢你告诉我', '慢慢说，不着急', '我懂你的意思', '抱抱，辛苦啦'],
+  tsundere: ['哼，我听着呢', '才没有在认真听', '……继续说', '知道了啦', '别以为我在意'],
+};
+
 /** 心情不同时替换部分台词的语气。 */
 const moodPhrases: Partial<Record<SpeechTrigger, Partial<Record<SpeechMood, readonly string[]>>>> = {
   typing: {
@@ -241,7 +248,13 @@ export class Speech {
   private readonly bubble: HTMLDivElement;
   private readonly measurer: HTMLDivElement;
   private hideTimer: number | undefined;
-  private pageTimers: number[] = [];
+  private pageTimer: number | undefined;
+  private pages: string[] = [];
+  private pageIndex = 0;
+  private readonly pageMs = 2_400;
+  private totalMs = 3_600;
+  private replyCursor = 0;
+  onBubbleClick?: () => void;
   private lastShownAt = -Infinity;
   private readonly lastTriggerAt = new Map<SpeechTrigger, number>();
   private greeted = false;
@@ -264,6 +277,7 @@ export class Speech {
     this.measurer.className = 'pet-bubble measuring';
     this.measurer.setAttribute('aria-hidden', 'true');
     stage.append(this.measurer);
+    this.bubble.addEventListener('click', () => this.handleBubbleClick());
   }
 
   setProfile(profile: PetProfile | null | undefined, previousSeenDay?: number | null): void {
@@ -286,8 +300,46 @@ export class Speech {
   }
 
   private clearPageTimers(): void {
-    for (const timer of this.pageTimers) window.clearTimeout(timer);
-    this.pageTimers = [];
+    window.clearInterval(this.pageTimer);
+    this.pageTimer = undefined;
+  }
+
+  private startPageCycle(): void {
+    this.clearPageTimers();
+    if (this.pages.length <= 1) return;
+    this.pageTimer = window.setInterval(() => {
+      if (!this.bubble.classList.contains('visible')) return;
+      this.pageIndex = (this.pageIndex + 1) % this.pages.length;
+      this.bubble.textContent = this.pages[this.pageIndex] ?? '';
+    }, this.pageMs);
+  }
+
+  private resetHideTimer(totalMs: number): void {
+    this.totalMs = totalMs;
+    window.clearTimeout(this.hideTimer);
+    this.hideTimer = window.setTimeout(() => {
+      this.clearPageTimers();
+      this.bubble.classList.remove('visible');
+      this.hideTimer = window.setTimeout(() => {
+        if (!this.bubble.classList.contains('visible')) this.bubble.hidden = true;
+      }, 260);
+    }, totalMs);
+  }
+
+  private handleBubbleClick(): void {
+    if (this.bubble.hidden || !this.bubble.classList.contains('visible')) return;
+    this.onBubbleClick?.();
+    if (this.pages.length > 1) {
+      this.pageIndex = (this.pageIndex + 1) % this.pages.length;
+      this.bubble.textContent = this.pages[this.pageIndex] ?? '';
+      this.startPageCycle();
+      this.resetHideTimer(Math.max(this.totalMs, this.pageMs * 2));
+      return;
+    }
+    const replies = bubbleReplies[this.tone] ?? bubbleReplies.default;
+    this.bubble.textContent = replies[this.replyCursor % replies.length] ?? '';
+    this.replyCursor += 1;
+    this.resetHideTimer(2_400);
   }
 
   hide(): void {
@@ -434,25 +486,18 @@ export class Speech {
     // 连续触发时重新开始淡入：先移除类、强制回流、再加回。
     this.bubble.classList.remove('visible');
     const pages = this.paginate(fullText);
+    this.pages = pages;
+    this.pageIndex = 0;
+    this.replyCursor = 0;
     this.bubble.textContent = pages[0] ?? fullText;
     void this.bubble.offsetWidth;
     this.bubble.classList.add('visible');
     window.clearTimeout(this.hideTimer);
     this.clearPageTimers();
-    const pageMs = 2_400;
+    const pageMs = this.pageMs;
     const totalMs = Math.max(durationMs, pages.length * pageMs);
-    pages.slice(1).forEach((page, index) => {
-      this.pageTimers.push(window.setTimeout(() => {
-        if (this.bubble.classList.contains('visible')) this.bubble.textContent = page;
-      }, (index + 1) * pageMs));
-    });
-    this.hideTimer = window.setTimeout(() => {
-      this.clearPageTimers();
-      this.bubble.classList.remove('visible');
-      this.hideTimer = window.setTimeout(() => {
-        if (!this.bubble.classList.contains('visible')) this.bubble.hidden = true;
-      }, 260);
-    }, totalMs);
+    this.resetHideTimer(totalMs);
+    this.startPageCycle();
   }
 
   private daysSinceFirst(): number {

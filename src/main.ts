@@ -400,6 +400,12 @@ async function startBearScene(
   const header = characters.closest('header')!;
   const stage = canvas.closest<HTMLDivElement>('.scene-stage')!;
   const speech = new Speech(stage);
+  speech.onBubbleClick = () => {
+    if (Math.random() < 0.5) {
+      spawnHeart();
+      feelEmotion(1);
+    }
+  };
   const comboLayer = document.createElement('div');
   comboLayer.className = 'combo-layer';
   comboLayer.hidden = true;
@@ -416,6 +422,10 @@ async function startBearScene(
   focusBadge.className = 'focus-badge';
   focusBadge.hidden = true;
   stage.append(focusBadge);
+  const hoverHint = document.createElement('div');
+  hoverHint.className = 'hover-hint';
+  hoverHint.hidden = true;
+  stage.append(hoverHint);
   const projectionControl = document.querySelector<HTMLInputElement>('#pet-key-projection')!;
   const layoutControl = document.querySelector<HTMLSelectElement>('#pet-keyboard-layout');
   const projectionLayer = document.querySelector<HTMLDivElement>('#key-projections')!;
@@ -475,6 +485,15 @@ async function startBearScene(
   let lastInteractionAt = Date.now();
   let lastEmotionDecayAt = Date.now();
   let recentBoops: number[] = [];
+  let recentFeeds: number[] = [];
+  let dragWatchTimer: number | undefined;
+  let dragWatchPos = { x: 0, y: 0 };
+  let dragWatchMoved = false;
+  let dragWatchStill = 0;
+  let dragWatchStart = 0;
+  let lastShortcutAt = -Infinity;
+  const heldModifiers = new Set<string>();
+  const shortcutLastAt = new Map<string, number>();
   let comboEnabled = true;
   let comboCount = 0;
   let lastComboAt = -Infinity;
@@ -509,6 +528,36 @@ async function startBearScene(
     void tauri.core.invoke('start_pet_dragging').catch((error: unknown) => {
       console.error('拖动桌宠窗口失败', error);
     });
+    if (dragWatchTimer !== undefined) return;
+    dragWatchPos = { x: window.screenX, y: window.screenY };
+    dragWatchMoved = false;
+    dragWatchStill = 0;
+    dragWatchStart = performance.now();
+    dragWatchTimer = window.setInterval(() => {
+      const x = window.screenX;
+      const y = window.screenY;
+      if (x !== dragWatchPos.x || y !== dragWatchPos.y) {
+        dragWatchPos = { x, y };
+        dragWatchStill = 0;
+        if (!dragWatchMoved) {
+          dragWatchMoved = true;
+          speech.sayText(pickLine(['哇，起飞！', '带我去哪呀？', '抓稳啦，别把我摔了', '放我下来～有点高', '兜风中～', '搬家中，请稍等']), 2_400);
+          feelEmotion(1);
+        }
+      } else if (dragWatchMoved) {
+        dragWatchStill += 1;
+        if (dragWatchStill >= 3) {
+          window.clearInterval(dragWatchTimer);
+          dragWatchTimer = undefined;
+          speech.sayText(pickLine(['这里视野不错！', '站稳啦～', '新位置挺好，就这儿吧', '呼，安全着陆', '换个位置继续陪你', '这个位置我很喜欢']), 2_400);
+          spawnFloatText('📍 新位置');
+          spawnHeart();
+        }
+      } else if (performance.now() - dragWatchStart > 1_200) {
+        window.clearInterval(dragWatchTimer);
+        dragWatchTimer = undefined;
+      }
+    }, 150);
   }
 
   function isCursorOnCharacter(cursor: PassThroughCursor): boolean {
@@ -1009,6 +1058,14 @@ async function startBearScene(
 
   function feedPet(kind: 'tea' | 'boba' | 'noodle' | 'drumstick'): void {
     if (!tauri || exitStartedAt !== null) return;
+    const now = performance.now();
+    recentFeeds = recentFeeds.filter((time) => now - time < 120_000);
+    if (recentFeeds.length >= 5) {
+      speech.sayText(pickLine(['吃不下了～', '嗝…真的喝不下了', '再喂我要变成球了', '谢谢，但我已经饱啦', '让我歇会儿再吃嘛', '肚子圆滚滚的，先不吃了']), 3_000);
+      spawnFloatText('吃不下了…');
+      return;
+    }
+    recentFeeds.push(now);
     statsDelta.feeds += 1;
     const lines: Record<typeof kind, readonly string[]> = {
       tea: ['热茶暖暖的，谢谢 {name}', '呼～温度刚刚好', '这杯茶真香，慢慢喝'],
@@ -1850,6 +1907,7 @@ async function startBearScene(
     if (!inputEnabled || exitStartedAt !== null) return;
     recordActivity();
     if (activeIdle?.kind === 'fishing') wakeFromIdle(true);
+    if ((event.ctrlKey || event.metaKey) && !event.repeat) handleShortcutEcho(event.code);
     if (isManualInteractionActive()) return;
     if (event.target instanceof Element && header.contains(event.target)
       && (event.code === 'Space' || event.code === 'Enter' || event.code.startsWith('Arrow'))) return;
@@ -1980,6 +2038,7 @@ async function startBearScene(
       const hovered = scenePoint(event);
       canvas.classList.toggle('head-rub-hover', isOnHead(hovered) || isOnCheek(hovered));
     }
+    updateHoverHint(event);
     if (nativeMouse) return;
     const next = { x: event.clientX, y: event.clientY };
     if (pointer && next.x === pointer.x && next.y === pointer.y) return;
@@ -2044,6 +2103,29 @@ async function startBearScene(
 
   function isOnFish(point: MousePosition): boolean {
     return hitTestHead(headHitArea?.fish, point);
+  }
+
+  function updateHoverHint(event: PointerEvent): void {
+    if (exitStartedAt !== null || isManualInteractionActive() || activeIdle) {
+      hoverHint.hidden = true;
+      return;
+    }
+    if (event.target instanceof Element && event.target.closest('.pet-bubble')) {
+      hoverHint.hidden = true;
+      return;
+    }
+    const point = scenePoint(event);
+    let text = '';
+    if (isOnFish(point)) text = '🐟 点我摸鱼';
+    else if (isOnEar(point)) text = '耳朵不能乱碰哦';
+    else if (isOnCheek(point)) text = '可以轻轻捏脸';
+    else if (isOnHead(point)) text = '摸摸头 ✋';
+    if (!text) {
+      hoverHint.hidden = true;
+      return;
+    }
+    hoverHint.textContent = text;
+    hoverHint.hidden = false;
   }
 
   function playKnockSound(auto: boolean): void {
@@ -2159,6 +2241,27 @@ async function startBearScene(
     if (todayKeys > 0) options.push(`今天已经敲了 ${todayKeys} 下键盘啦`, '累了就歇一会儿，我陪着你');
     if (options.length === 0) options.push('要不要开个番茄钟专注一下？', '我在这儿陪你呢', '记得多喝水哦', '坐久了站起来走走吧');
     speech.sayText(options[Math.floor(Math.random() * options.length)], 3_200);
+  }
+
+  const shortcutEchoes: Record<string, readonly string[]> = {
+    KeyZ: ['撤销了？刚才白写了…', 'Ctrl+Z 一按，烦恼不见', '没事，撤销重来，我陪你', '撤销大法好，再来一遍'],
+    KeyC: ['复制了？好东西要分享', '复制成功，准备粘贴到哪？', 'Ctrl+C 一下，灵魂带走'],
+    KeyV: ['粘贴！又一段新内容', '粘贴大法好', 'Ctrl+V 来了，键盘又要忙了'],
+    KeyS: ['保存成功，安心！', '记得保存是美德', 'Ctrl+S，好习惯', '存好了，这下不怕丢啦'],
+    KeyA: ['全选？要大扫除吗', '全选起来了，冷静', '哇，一大片全选'],
+    KeyF: ['找找看…', 'Ctrl+F 搜索中', '要找一个词吗，我帮你盯着'],
+    KeyX: ['剪走了？', '剪切成功，小心别丢了', '剪贴板又进货了'],
+  };
+
+  function handleShortcutEcho(code: string): void {
+    const lines = shortcutEchoes[code];
+    if (!lines) return;
+    const now = performance.now();
+    if (now - (shortcutLastAt.get(code) ?? -Infinity) < 25_000) return;
+    if (now - lastShortcutAt < 12_000) return;
+    shortcutLastAt.set(code, now);
+    lastShortcutAt = now;
+    speech.sayText(pickLine(lines), 2_400);
   }
 
   function playDing(): void {
@@ -2448,6 +2551,7 @@ async function startBearScene(
   }
 
   if (!petWindow) canvas.addEventListener('pointerleave', () => canvas.classList.remove('head-rub-hover'));
+  document.documentElement.addEventListener('pointerleave', () => { hoverHint.hidden = true; });
 
   canvas.addEventListener('pointerdown', (event) => {
     if (event.button !== 0 || (event.ctrlKey && navigator.platform.startsWith('Mac')) || exitStartedAt !== null) return;
@@ -2717,6 +2821,15 @@ async function startBearScene(
       } else if (payload.kind === 'reset') {
         resetInput(true, true);
       } else if (payload.kind === 'key' || payload.kind === 'backgroundKey') {
+        if (payload.code.startsWith('Control')) {
+          if (payload.down) heldModifiers.add('Control'); else heldModifiers.delete('Control');
+        } else if (payload.code.startsWith('Meta')) {
+          if (payload.down) heldModifiers.add('Meta'); else heldModifiers.delete('Meta');
+        } else if (payload.code.startsWith('Alt')) {
+          if (payload.down) heldModifiers.add('Alt'); else heldModifiers.delete('Alt');
+        } else if (payload.down && (heldModifiers.has('Control') || heldModifiers.has('Meta'))) {
+          handleShortcutEcho(payload.code);
+        }
         const source = `background:${payload.code}`;
         if (!payload.down) {
           // 松开前可能已经把焦点切回桌宠。
