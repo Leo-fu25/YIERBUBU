@@ -745,7 +745,7 @@ function drawHead(
     } else if (eatPose) {
       drawNoodleEye(ctx, 84.5, centered ? 109 : 108.5, eatPose.blink);
       drawNoodleEye(ctx, 137.5, centered ? 109 : 109.5, eatPose.blink);
-    } else if (currentEmotion === 'happy' || currentEmotion === 'excited') {
+    } else if (!phone && (currentEmotion === 'happy' || currentEmotion === 'excited')) {
       ctx.save();
       ctx.strokeStyle = ink;
       ctx.lineWidth = 3.2;
@@ -775,7 +775,7 @@ function drawHead(
     } else {
       oval(ctx, 84.5, centered ? 109 : 108.5 + faceTurn, centered ? 7 : mix(6.9, 7.1, faceTurn), 7.2);
       oval(ctx, 137.5, centered ? 109 : 109.5 - faceTurn, centered ? 7 : mix(7.1, 6.9, faceTurn), 7.2);
-      if (currentEmotion === 'lonely' || currentEmotion === 'grumpy') {
+      if (!phone && (currentEmotion === 'lonely' || currentEmotion === 'grumpy')) {
         ctx.save();
         ctx.strokeStyle = ink;
         ctx.lineWidth = 2.6;
