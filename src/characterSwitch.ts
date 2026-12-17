@@ -7,6 +7,8 @@ import {
 } from './switchPoses';
 
 export const characterSwitchMs = 4_720;
+/** 击掌交接的瞬间（两人击掌动画中段），用于触发爱心与飘字。 */
+export const switchHandoffMs = 1_540 + 8 * 90;
 const retreatDuration = 640;
 const parkedChair = fishingChairMotion(retreatDuration / fishingEnterMs);
 const jumpOffStart = 850;

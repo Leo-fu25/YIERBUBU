@@ -278,6 +278,9 @@ pub struct Profile {
     best_intimacy: u32,
     /// 今日通过互动实际获得的亲密度，用于每日上限。
     intimacy_earned_today: u32,
+    /// 是否已迁移到 0–1000 的新亲密度刻度（旧版 0–100 首次读取时 ×10）。
+    #[serde(default)]
+    intimacy_v2: bool,
     wish_day: Option<u32>,
     wish_kind: Option<WishKind>,
     wish_done: bool,
@@ -287,14 +290,26 @@ fn default_intimacy() -> u32 {
     30
 }
 
-/// 每日通过互动最多获得的亲密度（与前端 levels.ts 的 DAILY_INTIMACY_CAP 保持一致）。
-const DAILY_INTIMACY_CAP: u32 = 20;
+/// 亲密度上限与每日上限（与前端 levels.ts 的 MAX_INTIMACY / DAILY_INTIMACY_CAP 保持一致）。
+const MAX_INTIMACY: u32 = 1000;
+const DAILY_INTIMACY_CAP: u32 = 40;
 
 impl Profile {
-    /// 增加亲密度：受每日上限与 100 封顶约束，返回实际增加的点数。
+    /// 旧版 0–100 亲密度迁移到 Lv.1–Lv.10 的 0–1000 刻度。
+    fn migrate_intimacy_scale(&mut self) {
+        if self.intimacy_v2 {
+            return;
+        }
+        self.intimacy = self.intimacy.saturating_mul(10).min(MAX_INTIMACY);
+        self.best_intimacy = self.best_intimacy.saturating_mul(10).min(MAX_INTIMACY);
+        self.intimacy_earned_today = 0;
+        self.intimacy_v2 = true;
+    }
+
+    /// 增加亲密度：受每日上限与满级封顶约束，返回实际增加的点数。
     fn grant_intimacy(&mut self, points: u32) -> u32 {
         let remaining = DAILY_INTIMACY_CAP.saturating_sub(self.intimacy_earned_today);
-        let room = 100u32.saturating_sub(self.intimacy);
+        let room = MAX_INTIMACY.saturating_sub(self.intimacy);
         let gained = points.min(remaining).min(room);
         if gained > 0 {
             self.intimacy = self.intimacy.saturating_add(gained);
@@ -628,10 +643,21 @@ pub fn get_pet_settings(app: AppHandle, desktop: State<'_, Desktop>) -> PetSetti
     #[cfg(target_os = "macos")]
     let over_fullscreen = desktop.file.lock().unwrap().saved.macos_over_fullscreen;
     let (preferences, profile, stats) = {
-        let file = desktop.file.lock().unwrap();
+        let mut file = desktop.file.lock().unwrap();
+        let current = file.saved.profile;
+        let mut profile = current;
+        // 设置页先于 touch_profile 读取档案：这里也做一次刻度迁移，保证前后端看到同一刻度。
+        profile.migrate_intimacy_scale();
+        if profile != current {
+            file.saved.profile = profile;
+            if let Some(task) = file.pending_save.take() {
+                task.abort();
+            }
+            let _ = file.save();
+        }
         (
             file.saved.preferences.clone(),
-            file.saved.profile,
+            profile,
             file.saved.stats,
         )
     };
@@ -697,12 +723,14 @@ pub fn touch_profile(desktop: State<'_, Desktop>, today_day: u32) -> Result<Prof
     let mut file = desktop.file.lock().unwrap();
     let current = file.saved.profile;
     let mut next = current;
+    next.migrate_intimacy_scale();
     match next.first_seen_day {
         None => {
             next.first_seen_day = Some(today_day);
             next.last_seen_day = Some(today_day);
             next.days_used = 1;
             next.intimacy = 0;
+            next.intimacy_v2 = true;
             next.checkin_streak = 1;
             next.best_streak = 1;
             next.roll_day(today_day);
@@ -710,15 +738,22 @@ pub fn touch_profile(desktop: State<'_, Desktop>, today_day: u32) -> Result<Prof
         Some(_) => {
             let last = next.last_seen_day.unwrap_or(today_day);
             if today_day < last {
-                // 系统时间回拨：不新增天数、不扣亲密度。
-                return Ok(current);
+                // 系统时间回拨：不新增天数、不扣亲密度（但保留刻度迁移结果）。
+                if next != current {
+                    file.saved.profile = next;
+                    if let Some(task) = file.pending_save.take() {
+                        task.abort();
+                    }
+                    file.save().map_err(|error| error.to_string())?;
+                }
+                return Ok(next);
             }
             if today_day > last {
                 next.days_used = next.days_used.max(1).saturating_add(1);
                 let missed = today_day - last - 1;
                 if missed >= 2 {
-                    // 偶尔断签不至于掉级太多：缺席越久扣得越多，单次最多扣 10 点。
-                    let penalty = (missed - 1).min(5) * 2;
+                    // 缺席越久扣得越多，单次最多扣 50 点（新刻度下的 5%）。
+                    let penalty = (missed - 1).min(5) * 10;
                     next.intimacy = next.intimacy.saturating_sub(penalty);
                 }
                 next.checkin_streak = if last.saturating_add(1) == today_day && next.checkin_streak > 0 {
@@ -760,16 +795,18 @@ pub fn feed_pet(
         return Ok(current);
     }
     let mut next = current;
+    next.migrate_intimacy_scale();
     if next.first_seen_day.is_none() {
         next.first_seen_day = Some(today_day);
         next.days_used = 1;
         next.intimacy = 0;
+        next.intimacy_v2 = true;
     }
     next.last_seen_day = Some(today_day);
     next.roll_day(today_day);
     let first_today = next.last_fed_day != Some(today_day);
-    // 每日第一杯 +5，续杯 +1；都受每日亲密度上限约束。
-    next.grant_intimacy(if first_today { 5 } else { 1 });
+    // 每日第一杯 +8，续杯 +2；都受每日亲密度上限约束。
+    next.grant_intimacy(if first_today { 8 } else { 2 });
     if first_today {
         next.feed_streak = if next.last_fed_day == Some(today_day.saturating_sub(1)) {
             next.feed_streak.saturating_add(1)
@@ -802,10 +839,12 @@ pub fn record_care(
         return Ok(current);
     }
     let mut next = current;
+    next.migrate_intimacy_scale();
     if next.first_seen_day.is_none() {
         next.first_seen_day = Some(today_day);
         next.days_used = 1;
         next.intimacy = 0;
+        next.intimacy_v2 = true;
     }
     next.last_seen_day = Some(today_day);
     next.roll_day(today_day);
@@ -818,13 +857,13 @@ pub fn record_care(
         next.grant_intimacy(1);
     }
     if matches!(action, CareAction::Focus) {
-        next.grant_intimacy(5);
+        next.grant_intimacy(10);
     }
     if matches!(action, CareAction::Event) {
-        next.grant_intimacy(2);
+        next.grant_intimacy(4);
     }
     if matches!(action, CareAction::Todo) {
-        next.grant_intimacy(1);
+        next.grant_intimacy(2);
     }
     if next != current {
         file.saved.profile = next;
@@ -848,8 +887,9 @@ pub fn complete_wish(desktop: State<'_, Desktop>, today_day: u32) -> Result<Prof
         return Ok(current);
     }
     let mut next = current;
+    next.migrate_intimacy_scale();
     next.wish_done = true;
-    next.grant_intimacy(5);
+    next.grant_intimacy(10);
     file.saved.profile = next;
     if let Some(task) = file.pending_save.take() {
         task.abort();
@@ -3343,16 +3383,35 @@ mod tests {
     #[test]
     fn intimacy_respects_daily_cap_and_resets_on_new_day() {
         let mut profile = Profile::default();
-        assert_eq!(profile.grant_intimacy(15), 15);
-        assert_eq!(profile.grant_intimacy(10), 5);
-        assert_eq!(profile.intimacy, 20);
-        assert_eq!(profile.intimacy_earned_today, 20);
-        assert_eq!(profile.best_intimacy, 20);
+        assert_eq!(profile.grant_intimacy(25), 25);
+        assert_eq!(profile.grant_intimacy(20), 15);
+        assert_eq!(profile.intimacy, 40);
+        assert_eq!(profile.intimacy_earned_today, 40);
+        assert_eq!(profile.best_intimacy, 40);
         assert_eq!(profile.grant_intimacy(5), 0);
         profile.roll_day(100);
         assert_eq!(profile.intimacy_earned_today, 0);
-        assert_eq!(profile.grant_intimacy(5), 5);
-        assert_eq!(profile.intimacy, 25);
+        assert_eq!(profile.grant_intimacy(8), 8);
+        assert_eq!(profile.intimacy, 48);
+    }
+
+    #[test]
+    fn legacy_intimacy_scale_migrates_once_to_thousand() {
+        let mut profile = Profile {
+            intimacy: 100,
+            best_intimacy: 100,
+            intimacy_earned_today: 12,
+            ..Default::default()
+        };
+        profile.migrate_intimacy_scale();
+        assert_eq!(profile.intimacy, 1000);
+        assert_eq!(profile.best_intimacy, 1000);
+        assert_eq!(profile.intimacy_earned_today, 0);
+        assert!(profile.intimacy_v2);
+        // 已经迁移过的档案不会再次 ×10。
+        profile.intimacy = 250;
+        profile.migrate_intimacy_scale();
+        assert_eq!(profile.intimacy, 250);
     }
 
     #[test]

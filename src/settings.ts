@@ -12,9 +12,12 @@ import {
   type RestReminderPreferences,
   type UpdateMode,
 } from './desktopApi';
-import { accessories, DAILY_INTIMACY_CAP, levelFor, unlockedLevel } from './levels';
+import { accessories, DAILY_INTIMACY_CAP, levelFor, MAX_INTIMACY, unlockedLevel } from './levels';
 import { moodMeter } from './mood';
-import { badgeDefs, badgeOrder, fishScheduleHint, fishSpecies, readBadgeDates, readUnlockedBadges } from './collection';
+import {
+  badgeDefs, badgeGoals, badgeOrder, fishScheduleHint, fishSpecies, minFishCount, rareFishCount,
+  readBadgeDates, readFishCounts, readUnlockedBadges, type BadgeId,
+} from './collection';
 import { mountAquarium } from './aquarium';
 import { diaryStorageKey, timelineStorageKey, type DiaryEntry, type TimelineEvent } from './journal';
 import { defaultTheme } from './themeDefaults';
@@ -863,17 +866,17 @@ const titleRules: TitleRule[] = [
   { name: '摸头学徒', kind: 'headRubs', target: 25, action: '摸头', format: (n) => `${n} 次` },
   { name: '键盘新手', kind: 'keys', target: 500, action: '敲键', format: (n) => `${n} 次` },
   { name: '摸鱼新手', kind: 'fishingMs', target: 180, action: '摸鱼', format: (n) => formatDuration(n * 1000) },
-  { name: '亲近', kind: 'intimacy', target: 50, action: '提升亲密度', format: (n) => `${n} 点` },
+  { name: '亲近', kind: 'intimacy', target: 500, action: '提升亲密度', format: (n) => `${n} 点` },
   { name: '头号粉丝', kind: 'headRubs', target: 250, action: '摸头', format: (n) => `${n} 次` },
   { name: '投喂小能手', kind: 'feeds', target: 25, action: '投喂', format: (n) => `${n} 次` },
   { name: '摸鱼熟练工', kind: 'fishingMs', target: 1200, action: '摸鱼', format: (n) => formatDuration(n * 1000) },
   { name: '键帽常客', kind: 'keys', target: 3000, action: '敲键', format: (n) => `${n} 次` },
-  { name: '要好', kind: 'intimacy', target: 75, action: '提升亲密度', format: (n) => `${n} 点` },
+  { name: '要好', kind: 'intimacy', target: 750, action: '提升亲密度', format: (n) => `${n} 点` },
   { name: '投喂达人', kind: 'feeds', target: 60, action: '投喂', format: (n) => `${n} 次` },
   { name: '摸头大师', kind: 'headRubs', target: 1000, action: '摸头', format: (n) => `${n} 次` },
   { name: '摸鱼王', kind: 'fishingMs', target: 7200, action: '摸鱼', format: (n) => formatDuration(n * 1000) },
   { name: '卷王', kind: 'keys', target: 30_000, action: '敲键', format: (n) => `${n} 次` },
-  { name: '形影不离', kind: 'intimacy', target: 100, action: '提升亲密度', format: (n) => `${n} 点` },
+  { name: '形影不离', kind: 'intimacy', target: 1000, action: '提升亲密度', format: (n) => `${n} 点` },
 ];
 
 function renderCompanion(profile?: PetProfile, stats?: PetStats): void {
@@ -881,7 +884,7 @@ function renderCompanion(profile?: PetProfile, stats?: PetStats): void {
   companionSummary.hidden = false;
   const today = stats?.today ?? { keys: 0, headRubs: 0, cheekPinches: 0, boops: 0, feeds: 0, fishingSessions: 0, fishingMs: 0, fishCaught: 0 };
   const total = stats?.total ?? today;
-  const intimacy = Math.max(0, Math.min(100, profile.intimacy));
+  const intimacy = Math.max(0, Math.min(MAX_INTIMACY, profile.intimacy));
   const level = levelFor(intimacy);
   const spanToNext = level.next === null ? 0 : level.next - level.floor;
   const levelPercent = level.next === null ? 100 : Math.round(((intimacy - level.floor) / Math.max(1, spanToNext)) * 100);
@@ -911,14 +914,14 @@ function renderCompanion(profile?: PetProfile, stats?: PetStats): void {
   const nextHint = nextRule ? `再${nextRule.action} ${nextRule.format(Math.max(1, Math.ceil(nextRule.target - valueOf(nextRule))))} → 「${nextRule.name}」` : '已解锁全部称号';
   companionSummary.innerHTML = `
     <div class="companion-hero">
-      <div class="companion-hero-top"><span>Lv.${level.level} ${level.name} · 亲密度 <strong>${intimacy}</strong>/100</span><span class="companion-mood">心情：${mood.label}</span></div>
+      <div class="companion-hero-top"><span>Lv.${level.level} ${level.name} · 亲密度 <strong>${intimacy}</strong>/${MAX_INTIMACY}</span><span class="companion-mood">心情：${mood.label}</span></div>
       <div class="companion-bar"><i style="width:${levelPercent}%"></i></div>
       <div class="companion-hint">${levelHint} · 今日已获得 ${dailyEarned}/${DAILY_INTIMACY_CAP} 点</div>
       <div class="companion-mood-row"><span>心情 ${mood.score > 0 ? '+' : ''}${mood.score}</span><span class="companion-hint">${moodHint}</span></div>
       <div class="companion-bar mood mood-${mood.state}"><i style="width:${mood.percent}%"></i></div>
       <div class="companion-meta">初识 ${first} · 陪伴第 ${span} 天 · 连续陪伴 ${profile.checkinStreak} 天（最佳 ${profile.bestStreak} 天）<br>连续投喂 ${profile.feedStreak} 天 · 累计投喂 ${profile.totalFeeds} 次</div>
     </div>
-    ${wish ? `<div class="companion-card"><div class="companion-card-head"><span>今日愿望</span><span class="companion-badge${profile.wishDone ? ' done' : ''}">${profile.wishDone ? '已达成' : '进行中'}</span></div><div class="companion-wish-label">${wish[0]} ${wish[1]} ${wish[2]}</div><div class="companion-bar wish"><i style="width:${Math.round((wishValue / wish[1]) * 100)}%"></i></div><div class="companion-hint">${wishValue}/${wish[1]} · 完成 +5 亲密度（计入每日上限）</div></div>` : ''}
+    ${wish ? `<div class="companion-card"><div class="companion-card-head"><span>今日愿望</span><span class="companion-badge${profile.wishDone ? ' done' : ''}">${profile.wishDone ? '已达成' : '进行中'}</span></div><div class="companion-wish-label">${wish[0]} ${wish[1]} ${wish[2]}</div><div class="companion-bar wish"><i style="width:${Math.round((wishValue / wish[1]) * 100)}%"></i></div><div class="companion-hint">${wishValue}/${wish[1]} · 完成 +10 亲密度（计入每日上限）</div></div>` : ''}
     <div class="companion-stats-grid">
       <div><span>敲键</span><strong>${today.keys}</strong></div>
       <div><span>摸头</span><strong>${today.headRubs}</strong></div>
@@ -1043,11 +1046,35 @@ function renderCollection(profile?: PetProfile, stats?: PetStats): void {
   if (badgeWall) {
     const unlocked = new Set(readUnlockedBadges());
     const dates = readBadgeDates();
+    const focusTotal = Number(localStorage.getItem('yierbubu.focusTotal') ?? 0) || 0;
+    const storedLifetime = readJson<Record<string, unknown> | null>('yierbubu.lifetime', null);
+    const lifeNum = (key: string) => Math.max(0, Math.floor(Number(storedLifetime?.[key]) || 0));
+    const counts = readFishCounts();
+    const total = stats?.total;
+    const streak = Math.max(profile?.checkinStreak ?? 0, profile?.bestStreak ?? 0);
+    const currentFor: Record<BadgeId, number> = {
+      firstFocus: focusTotal,
+      focus10: focusTotal,
+      firstRare: rareFishCount(counts),
+      fishDex: Number.isFinite(minFishCount(counts)) ? minFishCount(counts) : 0,
+      nightOwl: counts.night ?? 0,
+      earlyBird: counts.dawn ?? 0,
+      combo100: lifeNum('bestCombo'),
+      highFiveDuo: lifeNum('switches'),
+      feeds50: Math.max(lifeNum('feeds'), profile?.totalFeeds ?? 0),
+      headRubMaster: Math.max(lifeNum('headRubs'), total?.headRubs ?? 0),
+      keyboardWarrior: Math.max(lifeNum('keys'), total?.keys ?? 0),
+      streak7: streak,
+      streak30: streak,
+      level5: profile?.intimacy ?? 0,
+    };
     if (badgeCount) badgeCount.textContent = `已解锁 ${unlocked.size}/${badgeOrder.length}`;
     badgeWall.replaceChildren();
     for (const id of badgeOrder) {
       const def = badgeDefs[id];
       const open = unlocked.has(id);
+      const target = badgeGoals[id];
+      const current = Math.min(target, Math.max(0, Math.floor(currentFor[id])));
       const tile = document.createElement('div');
       tile.className = `badge-tile${open ? ' unlocked' : ''}`;
       tile.dataset.badge = id;
@@ -1062,8 +1089,16 @@ function renderCollection(profile?: PetProfile, stats?: PetStats): void {
       const meta = document.createElement('span');
       meta.className = 'badge-tile-meta';
       const date = dates[id];
-      meta.textContent = open ? (date != null ? `${formatDayDate(date).split(' · ')[0]} 解锁` : '已解锁') : '未解锁';
+      meta.textContent = open ? (date != null ? `${formatDayDate(date).split(' · ')[0]} 解锁` : '已解锁') : `未解锁 · ${current}/${target}`;
       tile.append(icon, name, desc, meta);
+      if (!open) {
+        const bar = document.createElement('div');
+        bar.className = 'badge-progress';
+        const fill = document.createElement('i');
+        fill.style.width = `${Math.min(100, Math.round((current / target) * 100))}%`;
+        bar.append(fill);
+        tile.append(bar);
+      }
       badgeWall.append(tile);
     }
   }
@@ -1074,7 +1109,7 @@ function renderCollection(profile?: PetProfile, stats?: PetStats): void {
   if (titleWall) {
     const total = stats?.total ?? stats?.today
       ?? { keys: 0, headRubs: 0, cheekPinches: 0, boops: 0, feeds: 0, fishingSessions: 0, fishingMs: 0, fishCaught: 0, focusSessions: 0 };
-    const intimacy = Math.max(0, Math.min(100, profile?.intimacy ?? 0));
+    const intimacy = Math.max(0, Math.min(MAX_INTIMACY, profile?.intimacy ?? 0));
     const valueOf = (r: TitleRule) => r.kind === 'keys' ? total.keys
       : r.kind === 'headRubs' ? total.headRubs
       : r.kind === 'feeds' ? total.feeds

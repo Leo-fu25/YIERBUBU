@@ -20,7 +20,7 @@ import {
   isLateNight, shortIdleCooldownMs, teaDurationMs, shortIdleMaxMs, shortIdleMinMs, shortIdleTriggerChance, type DeskIdlePose,
   type IdleKind,
 } from './idleActions';
-import { characterSwitchMs, drawCharacterSwitch, switchHoldUntil } from './characterSwitch';
+import { characterSwitchMs, drawCharacterSwitch, switchHandoffMs, switchHoldUntil } from './characterSwitch';
 import { drawEntrance, entranceMs } from './entrance';
 import { drawExit, exitHoldUntil, exitMs } from './exit';
 import { drawStretchFrame } from './stretch';
@@ -44,8 +44,8 @@ import { applyTheme } from './theme';
 import { levelFor } from './levels';
 import { moodForScore, moodLabel } from './mood';
 import {
-  badgeDefs, fishAvailableAt, fishDexMask, fishSpecies, readFishCounts, readUnlockedBadges,
-  type BadgeId, type FishSpecies, type StageToast,
+  badgeDefs, badgeGoals, fishAvailableAt, fishDexMask, fishSpecies, minFishCount, rareFishCount,
+  readFishCounts, readUnlockedBadges, type BadgeId, type FishSpecies, type StageToast,
 } from './collection';
 import { diaryStorageKey, timelineStorageKey, type DiaryEntry, type TimelineEvent } from './journal';
 import { festivalStoryFor, populateAmbience, seasonalAccessoryFor } from './ambience';
@@ -268,6 +268,40 @@ function readStoredNumber(key: string, fallback = 0): number {
 
 function writeStoredNumber(key: string, value: number): void {
   try { localStorage.setItem(key, String(value)); } catch { /* ignore */ }
+}
+
+interface LifetimeStats {
+  keys: number;
+  headRubs: number;
+  feeds: number;
+  switches: number;
+  bestCombo: number;
+}
+
+function zeroLifetime(): LifetimeStats {
+  return { keys: 0, headRubs: 0, feeds: 0, switches: 0, bestCombo: 0 };
+}
+
+function normalizeLifetime(value: unknown): LifetimeStats | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const record = value as Record<string, unknown>;
+  const num = (key: string) => Math.max(0, Math.floor(Number(record[key]) || 0));
+  return {
+    keys: num('keys'),
+    headRubs: num('headRubs'),
+    feeds: num('feeds'),
+    switches: num('switches'),
+    bestCombo: num('bestCombo'),
+  };
+}
+
+function readLifetime(): LifetimeStats | null {
+  try {
+    const raw = localStorage.getItem('yierbubu.lifetime');
+    return raw ? normalizeLifetime(JSON.parse(raw)) : null;
+  } catch {
+    return null;
+  }
 }
 
 const canvas = document.querySelector<HTMLCanvasElement>('#bear-scene');
@@ -518,6 +552,7 @@ async function startBearScene(
     keyboardLayout: initialLayout,
   };
   let character = syncCharacter();
+  speech.character = character;
   let lastLevel = 1;
   const gaze = { x: 0, y: 0 };
   let gazeTarget = { x: 0, y: 0 };
@@ -561,6 +596,10 @@ async function startBearScene(
   let lastWheelEchoAt = -Infinity;
   let lastMiddleClickAt = -Infinity;
   let focusTotal = readStoredNumber('yierbubu.focusTotal', 0);
+  let lifetime: LifetimeStats = readLifetime() ?? zeroLifetime();
+  function saveLifetime(): void {
+    writeStoredJson('yierbubu.lifetime', lifetime);
+  }
   const unlockedBadges = new Set<BadgeId>(readUnlockedBadges());
   let badgeToastTimer: number | undefined;
   const badgeQueue: StageToast[] = [];
@@ -688,6 +727,7 @@ async function startBearScene(
         }
       }
       character = settings.preferences.character;
+      speech.character = character;
       projectionEnabled = settings.preferences.keyProjection;
       restPreferences = settings.preferences.restReminder ?? defaultRestReminder;
       workstation.devicesFacePet = settings.preferences.devicesFacePet;
@@ -716,6 +756,13 @@ async function startBearScene(
       lastLevel = levelFor(settings.profile?.intimacy ?? 0).level;
       speech.level = lastLevel;
       focusTotal = Math.max(focusTotal, settings.stats?.total.focusSessions ?? 0);
+      if (readLifetime() === null) {
+        const total = settings.stats?.total;
+        if (total) {
+          lifetime = { keys: total.keys, headRubs: total.headRubs, feeds: total.feeds, switches: 0, bestCombo: 0 };
+          saveLifetime();
+        }
+      }
       void core.invoke<PetProfile>('touch_profile', { todayDay: localDayNumber() })
         .then((profile) => {
           applyProfile(profile);
@@ -753,6 +800,7 @@ async function startBearScene(
 
   let selectedCharacter = character;
   let characterSwitch: { to: Character; startedAt: number } | null = null;
+  let switchHandoffPinged = false;
   let gazeKey: KeyPlacement | undefined;
   let windowVisible = true;
   let nativeReveal = false;
@@ -1092,9 +1140,10 @@ async function startBearScene(
     } else {
       lastLevel = Math.max(lastLevel, level.level);
     }
-    if (profile.checkinStreak >= 14) unlockBadge('streak7');
-    if (level.level >= 5) unlockBadge('level5');
-    if (profile.totalFeeds >= 100) unlockBadge('feeds50');
+    if (profile.bestStreak >= badgeGoals.streak7 || profile.checkinStreak >= badgeGoals.streak7) unlockBadge('streak7');
+    if (profile.bestStreak >= badgeGoals.streak30 || profile.checkinStreak >= badgeGoals.streak30) unlockBadge('streak30');
+    if (profile.intimacy >= badgeGoals.level5) unlockBadge('level5');
+    if (Math.max(profile.totalFeeds ?? 0, lifetime.feeds) >= badgeGoals.feeds50) unlockBadge('feeds50');
     if ([7, 30, 100].includes(profile.checkinStreak)) {
       const streakText = `连续陪伴 ${profile.checkinStreak} 天`;
       const timeline = readStoredJson<TimelineEvent[]>(timelineStorageKey, []);
@@ -1193,18 +1242,20 @@ async function startBearScene(
     if (now - lastComboAt > 700) comboCount = 0;
     comboCount += 1;
     lastComboAt = now;
+    if (comboCount > lifetime.bestCombo) lifetime.bestCombo = comboCount;
     const milestones: Record<number, string> = {
       10: '10 连击！手速好快',
       25: '25 连击！节奏起飞',
       50: '50 连击！键盘要冒烟啦',
       100: '100 连击！传说级手速！',
+      200: '200 连击！手速封神！',
     };
     if (milestones[comboCount]) {
       speech.sayText(milestones[comboCount]!, 2_400);
       for (let i = 0; i < 3; i += 1) window.setTimeout(spawnHeart, i * 80);
       feelEmotion(1);
     }
-    if (comboCount >= 150) unlockBadge('combo100');
+    if (comboCount >= badgeGoals.combo100) unlockBadge('combo100');
     if (comboCount < 3) return;
     comboLayer.textContent = `${comboCount} 连击`;
     comboLayer.dataset.tier = comboCount >= 50 ? '3' : comboCount >= 25 ? '2' : comboCount >= 10 ? '1' : '0';
@@ -1245,6 +1296,7 @@ async function startBearScene(
     if (!tauri) return;
     const delta = { ...statsDelta };
     if (Object.values(delta).every((value) => value === 0)) return;
+    saveLifetime();
     saveTodayDiary();
     for (const key of Object.keys(statsDelta) as (keyof typeof statsDelta)[]) statsDelta[key] = 0;
     void tauri.core.invoke('record_stats', { todayDay: localDayNumber(), delta })
@@ -1281,6 +1333,9 @@ async function startBearScene(
     }
     recentFeeds.push(now);
     statsDelta.feeds += 1;
+    lifetime.feeds += 1;
+    if (lifetime.feeds >= badgeGoals.feeds50) unlockBadge('feeds50');
+    saveLifetime();
     const lines: Record<FeedKindId, readonly string[]> = {
       tea: ['热茶暖暖的，谢谢 {name}', '呼～温度刚刚好', '这杯茶真香，慢慢喝'],
       boba: ['珍珠真Q，谢谢 {name}', '奶茶！今天有口福了', '吸溜～珍珠最好吃了'],
@@ -1292,6 +1347,10 @@ async function startBearScene(
       boba: ['又是珍珠奶茶！{name} 最懂我了', '我就知道 {name} 会带奶茶来', '奶茶续杯！珍珠满满～'],
       noodle: ['又是泡面！{name} 最懂我的胃', '我就知道 {name} 会给我泡面', '泡面续碗！太香了'],
       drumstick: ['又是鸡腿！{name} 最懂我了', '我就知道 {name} 会带鸡腿来', '鸡腿续上！幸福～'],
+    };
+    const partnerFeedLines: Record<Character, readonly string[]> = {
+      一二: ['给布布也留一口吧～', '布布说这个味道她记得', '布布闻到香味要馋了'],
+      布布: ['一二闻到了会馋的～', '给一二留一口…虽然她不说', '一二说这个最好吃了'],
     };
     const favorite = feedFavorite(feedMemory);
     const timesFed = feedMemory.counts[kind];
@@ -1305,6 +1364,8 @@ async function startBearScene(
         `${feedLabels[kind]}也不错～下次可以试试${favLabel}`,
         `嗯嗯，好吃！{name} 下次记得我的${favLabel}哦`,
       ]);
+    } else if (Math.random() < 0.22) {
+      line = pickLine(partnerFeedLines[character]);
     } else {
       line = pickLine(lines[kind]);
     }
@@ -1543,6 +1604,12 @@ async function startBearScene(
       fishingFrameVisible = false;
       const elapsed = now - characterSwitch.startedAt;
       drawCharacterSwitch(ctx, elapsed, character, characterSwitch.to, facing, workstation);
+      // 击掌交接瞬间：冒爱心和飘字
+      if (!switchHandoffPinged && elapsed >= switchHandoffMs) {
+        switchHandoffPinged = true;
+        spawnFloatText('✋ 击掌交接！');
+        for (let i = 0; i < 4; i += 1) window.setTimeout(spawnHeart, i * 90);
+      }
       holdUntil = characterSwitch.startedAt + switchHoldUntil(elapsed);
       return;
     }
@@ -1645,14 +1712,26 @@ async function startBearScene(
     if (characterSwitch && now - characterSwitch.startedAt >= characterSwitchMs) {
       character = characterSwitch.to;
       characterSwitch = null;
-      speech.say('switch');
+      speech.character = character;
+      speech.sayText(pickLine(character === '布布'
+        ? ['布布上岗！一二刚才说你今天很努力～', '交接完成，接下来换我陪你啦！', '布布来啦～一二让我带句话：记得多喝水']
+        : ['一二回来啦～布布说你刚刚很认真', '交接完成，一二继续陪你！', '一二上岗！刚才布布悄悄夸你了']), 2_800);
       updateSceneLabel();
       status.textContent = `已选择${character}`;
     }
     // 快速切回时先完成当前交接，再按最后一次选择继续。
     if (!characterSwitch && selectedCharacter !== character && !currentDeskIdleAt(now)
       && !isFishingVisible(fishingMotionAt(now))) {
+      // 交接开始：离场的一方先叮嘱另一位一句
+      const from = character;
       characterSwitch = { to: selectedCharacter, startedAt: now };
+      switchHandoffPinged = false;
+      lifetime.switches += 1;
+      if (lifetime.switches >= badgeGoals.highFiveDuo) unlockBadge('highFiveDuo');
+      saveLifetime();
+      speech.sayText(pickLine(from === '一二'
+        ? ['布布，键盘交给你啦，好好陪 {name}～', '布布，换你上班啦，我去歇会儿～', '布布，认真点哦，别偷吃我的茶']
+        : ['一二，换你啦，我下班咯～', '一二，交给你了，别忘了提醒 {name} 喝水', '一二，我摸鱼的事……先别说出去']), 2_200);
       updateSceneLabel();
       status.textContent = `正在切换到${selectedCharacter}`;
     }
@@ -2095,6 +2174,8 @@ async function startBearScene(
     const now = performance.now();
     bumpCombo(now);
     statsDelta.keys += 1;
+    lifetime.keys += 1;
+    if (lifetime.keys >= badgeGoals.keyboardWarrior) unlockBadge('keyboardWarrior');
     progressDailyEvent('keys');
     if (statsDelta.keys % 25 === 0) maybeCompleteWish();
     if (now - lastKeyPressAt > rapidKeyGapMs) typingStartedAt = now;
@@ -2474,6 +2555,11 @@ async function startBearScene(
     const todayKeys = todayStatsBase.keys + statsDelta.keys;
     const options: string[] = [];
     if (emotionState === 'lonely' || emotionState === 'grumpy') options.push('理理我嘛…', '摸摸我的头好不好', '有点想你了');
+    if (character === '一二') {
+      options.push('不知道布布现在在干嘛', '换班的时候要和布布击掌', '布布说摸鱼要叫上她', '布布刚才还问我你今天累不累');
+    } else {
+      options.push('一二是不是又在偷偷补妆', '换班的时候要和一二击掌', '不知道一二有没有想我', '一二说她刚才偷偷夸你了');
+    }
     const favorite = feedFavorite(feedMemory);
     if (favorite) {
       const label = feedLabels[favorite];
@@ -2727,7 +2813,7 @@ async function startBearScene(
     return true;
   }
 
-  function triggerBedtimeReminder(now: number): boolean {
+  function triggerBedtimeReminder(_now: number): boolean {
     if (activeIdle !== null || idleExit || pendingSleep || isFocusActive() || characterSwitch
       || exitStartedAt !== null || isHidden()) return false;
     speech.sayText(pickLine([
@@ -2820,8 +2906,8 @@ async function startBearScene(
     for (let i = 0; i < 8; i += 1) window.setTimeout(spawnHeart, i * 90);
     focusTotal += 1;
     try { localStorage.setItem('yierbubu.focusTotal', String(focusTotal)); } catch { /* ignore */ }
-    if (focusTotal >= 3) unlockBadge('firstFocus');
-    if (focusTotal >= 25) unlockBadge('focus10');
+    if (focusTotal >= badgeGoals.firstFocus) unlockBadge('firstFocus');
+    if (focusTotal >= badgeGoals.focus10) unlockBadge('focus10');
     if (tauri) {
       void tauri.core.invoke<PetProfile>('record_care', { todayDay: localDayNumber(), action: 'focus' })
         .then((profile) => { applyProfile(profile); })
@@ -2906,19 +2992,19 @@ async function startBearScene(
       dawn: ['晨曦鱼！早起的人运气真好', '是晨曦鱼，鳞片像朝霞一样', '晨曦鱼上钩啦，早安！'],
     };
     const pool = catchLines[species.id] ?? [`${species.name}上钩啦！`];
-    speech.sayText(pool[Math.floor(Math.random() * pool.length)], 1_800);
+    const partnerCatch = Math.random() < 0.22
+      ? (character === '一二' ? `布布快看，我钓到${species.name}啦！` : `一二你看，我钓到${species.name}啦！`)
+      : null;
+    speech.sayText(partnerCatch ?? pool[Math.floor(Math.random() * pool.length)], 1_800);
     if (species.rare) {
       spawnFloatText(`稀有鱼！${species.name}`);
       for (let i = 0; i < 3; i += 1) window.setTimeout(spawnHeart, i * 90);
     }
     const fishCounts = readFishCounts();
-    const rareTotal = fishSpecies.reduce((sum, item) => (item.rare ? sum + (fishCounts[item.id] ?? 0) : sum), 0);
-    if (rareTotal >= 5) unlockBadge('firstRare');
-    const fullDexMask = (1 << fishSpecies.length) - 1;
-    if ((fishDexMask() & fullDexMask) === fullDexMask
-      && fishSpecies.every((item) => (fishCounts[item.id] ?? 0) >= 2)) {
-      unlockBadge('fishDex');
-    }
+    if (rareFishCount(fishCounts) >= badgeGoals.firstRare) unlockBadge('firstRare');
+    if (minFishCount(fishCounts) >= badgeGoals.fishDex) unlockBadge('fishDex');
+    if ((fishCounts.night ?? 0) >= badgeGoals.nightOwl) unlockBadge('nightOwl');
+    if ((fishCounts.dawn ?? 0) >= badgeGoals.earlyBird) unlockBadge('earlyBird');
     updateFishBadge();
     if (tauri) {
       void tauri.core.invoke<PetProfile>('record_care', { todayDay: localDayNumber(), action: 'fishingCatch' })
@@ -3145,6 +3231,8 @@ async function startBearScene(
         progressDailyEvent('headRuby');
         feelEmotion(1);
         statsDelta.headRubs += 1;
+        lifetime.headRubs += 1;
+        if (lifetime.headRubs >= badgeGoals.headRubMaster) unlockBadge('headRubMaster');
         spawnHeart();
         if (tauri) {
           void tauri.core.invoke<PetProfile>('record_care', { todayDay: localDayNumber(), action: 'headRub' })
@@ -3380,6 +3468,8 @@ async function startBearScene(
       resetInput(true, true);
       clearKeyProjections();
       clearMouseClickEffects();
+      characterSwitch = null;
+      switchHandoffPinged = false;
       exitStartedAt = performance.now();
       speech.say('quit', { force: true, durationMs: 2_400 });
       clearRestTimer();
@@ -3456,6 +3546,7 @@ async function startBearScene(
   }, 1_000);
   window.addEventListener('pagehide', flushStats);
   window.addEventListener('pagehide', saveTodayDiary);
+  window.addEventListener('pagehide', saveLifetime);
   updateSceneLabel();
   resizeCanvas();
   if (entranceStartedAt !== null) scheduleMotion();

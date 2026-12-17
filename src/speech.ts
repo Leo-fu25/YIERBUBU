@@ -225,6 +225,79 @@ const weekdayGreetings: Partial<Record<number, readonly string[]>> = {
 const rareGreetings = ['今天也很想你', '偷偷告诉你，我最喜欢你', '有你在，敲键盘也不无聊'];
 const rareRub = ['其实我一直在等你摸头', '嘿嘿，最喜欢你了', '再摸一会儿也不是不行'];
 
+type PartnerCharacter = '一二' | '布布';
+
+/** 日常“隔空互动”：一二会念叨布布、布布会念叨一二，按概率混入常规台词。 */
+const partnerLines: Partial<Record<SpeechTrigger, Record<PartnerCharacter, readonly string[]>>> = {
+  typing: {
+    一二: ['布布说你敲键盘像在下雨', '布布刚夸你手速快呢，她可难得夸人', '你敲得这么认真，布布说她要吃醋了'],
+    布布: ['一二说你打字像放鞭炮，噼里啪啦的', '一二刚夸你手速快呢，我才没有', '小声点，一二还在旁边认真看着呢'],
+  },
+  fishing: {
+    一二: ['布布说她也要来摸鱼', '这条鱼分给布布一半吧', '布布教我的摸鱼秘籍，嘘——'],
+    布布: ['一二说摸鱼不带你，结果我先来了', '这条鱼要不要分给一二呀', '一二要是问起来，就说我在思考'],
+  },
+  phone: {
+    一二: ['布布说刷视频要拉上她一起', '别告诉布布，我就偷看一小会儿', '布布说这个视频她早就刷到过啦'],
+    布布: ['嘘，别告诉一二，我就刷一条', '一二说刷视频会变笨的…才怪', '这个视频一二肯定也喜欢'],
+  },
+  sleep: {
+    一二: ['布布说打盹要盖好小毯子', '呼…布布你那边冷不冷…', '布布，换班的时候记得叫我…'],
+    布布: ['一二说打瞌睡也要守纪律…', '嘘，别吵醒一二', '就眯一小会儿，一二别告密'],
+  },
+  wake: {
+    一二: ['布布！哦…是你呀', '嘿嘿，布布没看到我偷懒吧', '刚梦到布布请我喝奶茶了'],
+    布布: ['一二？哦…是你呀', '醒了醒了，别告诉一二', '梦到一二抢我鸡腿了'],
+  },
+  headRub: {
+    一二: ['布布都没这么温柔地摸过我', '被摸头的样子别告诉布布', '布布说你的手法是最好的'],
+    布布: ['一二都没这么轻地摸过我', '一二说摸头要排队的', '这下比一二摸得还舒服'],
+  },
+  cheekPinch: {
+    一二: ['布布也老爱捏我脸！', '哼，我要告诉布布你掐我', '布布说我脸软软的…才没有'],
+    布布: ['一二也老捏我脸！', '一二说你最喜欢捏脸了', '捏可以，让一二帮我报仇'],
+  },
+  boop: {
+    一二: ['布布都没你这么爱戳人', '再戳我让布布来收拾你', '布布说戳人要收钱的'],
+    布布: ['一二都没你这么爱戳', '再戳让一二来评评理', '一二说戳一下要收花生的'],
+  },
+  ear: {
+    一二: ['布布说耳朵不能随便摸', '布布快来！有人挠我耳朵', '布布都不碰我耳朵的'],
+    布布: ['一二说耳朵不能乱碰', '一二快来救我，有人挠我', '痒！一二快来'],
+  },
+  chime: {
+    一二: ['整点啦，布布应该也提醒过你', '喝口水吧，布布说她盯着你呢', '起来走两步，布布会检查的'],
+    布布: ['整点啦，一二也在提醒你喝水', '喝口水吧，一二托我传话', '伸个懒腰，一二说她监督着'],
+  },
+  focusStart: {
+    一二: ['布布说她会偷偷帮你加油', '专心哦，布布也在看着呢', '这 {minutes} 分钟我和布布轮流陪你'],
+    布布: ['一二说她会帮你加油', '专心哦，一二也在看着呢', '这 {minutes} 分钟我和一二轮流陪你'],
+  },
+  focusDone: {
+    一二: ['布布说你真棒，她也这么觉得', '完成啦！布布说该起来走走', '布布在背后悄悄给你鼓掌'],
+    布布: ['一二说你真棒，我勉强同意', '完成啦，一二说该休息一下了', '一二悄悄给你鼓掌了'],
+  },
+  focusSlack: {
+    一二: ['布布说摸鱼要等专注结束', '先认真完，布布说她也没摸鱼', '布布让我看着你，别摸鱼'],
+    布布: ['一二说先做完专注再摸鱼', '专心啦，一二让我看着你', '鱼跑不掉的，一二说的'],
+  },
+  wish: {
+    一二: ['布布说你的愿望她也有份', '愿望实现啦，布布也替你开心', '我和布布一起谢谢你'],
+    布布: ['一二说你的愿望她也有份', '愿望实现啦，一二也替你开心', '我和一二一起谢谢你'],
+  },
+  levelUp: {
+    一二: ['布布说她也想和你更亲近', '升级啦，布布说别太得意哦', '我和布布都更喜欢你了'],
+    布布: ['一二说她也想和你更亲近', '升级啦，一二说别太得意', '我和一二都更在乎你了'],
+  },
+  quit: {
+    一二: ['布布说她也去下班了', '替我跟布布说晚安', '明天要和布布一起见你哦'],
+    布布: ['一二说她也去下班了', '替我跟一二说晚安', '明天和一一起见你哦'],
+  },
+};
+
+/** 概率触发隔空互动台词的机会。 */
+const partnerChance = 0.24;
+
 const globalCooldownMs = 4_200;
 const triggerCooldowns: Partial<Record<SpeechTrigger, number>> = {
   typing: 90_000,
@@ -265,6 +338,8 @@ export class Speech {
   level = 1;
   focusMinutes = 25;
   birthday = '';
+  /** 当前在岗的角色，用于概率触发提到另一位角色的“隔空互动”台词。 */
+  character: PartnerCharacter = '一二';
   profile: SpeechProfile | null = null;
 
   constructor(stage: HTMLElement) {
@@ -368,11 +443,16 @@ export class Speech {
   }
 
   private textFor(trigger: SpeechTrigger): string | null {
-    if (trigger !== 'greeting' && this.tone !== 'default') {
+    if (trigger === 'greeting') return this.greetingText();
+    // 隔空互动：按概率让当前角色念叨另一位，其余时候保持原本的语气/心情台词。
+    if (Math.random() < partnerChance) {
+      const partner = partnerLines[trigger]?.[this.character];
+      if (partner && partner.length > 0) return pick(partner);
+    }
+    if (this.tone !== 'default') {
       const toned = tonePhrases[this.tone][trigger];
       if (toned && toned.length > 0) return pick(toned);
     }
-    if (trigger === 'greeting') return this.greetingText();
     if (trigger === 'headRub' && Math.random() < 0.05) return pick(rareRub);
     const mood = moodPhrases[trigger]?.[this.mood];
     if (mood && mood.length > 0) return pick(mood);
