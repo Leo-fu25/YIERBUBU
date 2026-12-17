@@ -1,16 +1,17 @@
 /**
  * 一二和布布的双人互动动作：打屁屁 / 抱抱转圈圈 / 相互骑。
- * 角色与表情全部来自 duoPoses.ts 中按参考图描摹的 Canvas 2D 矢量路径（Path2D），
- * 这里只负责分层填充、旋转/挤压/换色等变换与爱心、星星、灰尘等矢量特效。
+ * 角色素材来自 duoPoses.ts 中按参考图描摹的硬编码 Canvas 2D 矢量路径（Path2D），
+ * 这里把每个动作拆成可独立活动的部件做关键帧动画（挥爪/受击回弹/挤压旋转/颠簸换乘），
+ * 并叠加同样用硬编码 Path2D 绘制的爱心、星星、灰尘等特效。
  */
-import { hugScene, rideScene, spankScene, type DuoSceneData } from './duoPoses';
+import { hugScene, rideScene, spankScene, type DuoSceneData, type DuoPart } from './duoPoses';
 
 export type DuoActionKind = 'spank' | 'hugSpin' | 'ride';
 
 export const DUO_ACTION_MS: Record<DuoActionKind, number> = {
   spank: 2_800,
-  hugSpin: 3_800,
-  ride: 5_200,
+  hugSpin: 4_200,
+  ride: 5_600,
 };
 
 export const DUO_ACTION_LABELS: Record<DuoActionKind, string> = {
@@ -31,7 +32,7 @@ const BASE_PALETTE: Palette = {
   ink: '#553226',
 };
 
-/** 相互骑下半段对调两位角色的毛色与腮红，让一二骑到布布背上。 */
+/** 相互骑后半段对调两位角色的毛色与腮红，让一二骑到布布背上。 */
 const SWAPPED_PALETTE: Palette = {
   white: '#dca688',
   brown: '#fdfcfa',
@@ -60,6 +61,18 @@ const SWOOSH_PATH = new Path2D(
   'M -1 0.1 C -0.72 -0.42 -0.2 -0.68 0.36 -0.66 C 0.52 -0.65 0.64 -0.58 0.72 -0.48 '
   + 'C 0.48 -0.52 0.2 -0.5 -0.06 -0.4 C -0.42 -0.26 -0.74 0 -0.9 0.32 C -0.96 0.28 -1 0.2 -1 0.1 Z',
 );
+const RING_PATH = new Path2D(
+  'M 0 -1 C 0.55 -1 1 -0.55 1 0 C 1 0.55 0.55 1 0 1 C -0.55 1 -1 0.55 -1 0 '
+  + 'C -1 -0.55 -0.55 -1 0 -1 Z M 0 -0.72 C -0.4 -0.72 -0.72 -0.4 -0.72 0 '
+  + 'C -0.72 0.4 -0.4 0.72 0 0.72 C 0.4 0.72 0.72 0.4 0.72 0 C 0.72 -0.4 0.4 -0.72 0 -0.72 Z',
+);
+const DROP_PATH = new Path2D(
+  'M 0 1 C 0.65 1 1 0.4 1 -0.12 C 1 -0.55 0.45 -0.72 0 -1 C -0.45 -0.72 -1 -0.55 -1 -0.12 '
+  + 'C -1 0.4 -0.65 1 0 1 Z',
+);
+const STREAK_PATH = new Path2D(
+  'M -1 0 C -0.55 -0.16 0.35 -0.14 1 0 C 0.35 0.14 -0.55 0.16 -1 0 Z',
+);
 
 const scenePathCache = new WeakMap<DuoSceneData, Path2D[]>();
 
@@ -71,22 +84,34 @@ function scenePaths(scene: DuoSceneData): Path2D[] {
   return paths;
 }
 
-function fillScene(ctx: CanvasRenderingContext2D, scene: DuoSceneData, palette: Palette): void {
+function drawPart(
+  ctx: CanvasRenderingContext2D,
+  scene: DuoSceneData,
+  palette: Palette,
+  part: DuoPart,
+  transform: (ctx: CanvasRenderingContext2D) => void,
+): void {
   const paths = scenePaths(scene);
+  ctx.save();
+  transform(ctx);
   scene.layers.forEach((layer, index) => {
-    if (layer.material === 'text') return;
+    if (layer.part !== part || layer.material === 'text') return;
     ctx.fillStyle = palette[layer.material];
     ctx.fill(paths[index], 'evenodd');
   });
+  ctx.restore();
 }
 
-function fillSceneText(ctx: CanvasRenderingContext2D, scene: DuoSceneData, color: string): void {
+function drawSceneText(ctx: CanvasRenderingContext2D, scene: DuoSceneData, color: string, transform: (ctx: CanvasRenderingContext2D) => void): void {
   const paths = scenePaths(scene);
+  ctx.save();
+  transform(ctx);
   scene.layers.forEach((layer, index) => {
     if (layer.material !== 'text') return;
     ctx.fillStyle = color;
     ctx.fill(paths[index], 'evenodd');
   });
+  ctx.restore();
 }
 
 function drawHeart(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, color: string, alpha = 1, rotation = 0): void {
@@ -123,176 +148,454 @@ function drawGroundShadow(ctx: CanvasRenderingContext2D, x: number, y: number, r
   ctx.restore();
 }
 
-// ---------------- 抱抱转圈圈 ----------------
+function drawRing(ctx: CanvasRenderingContext2D, x: number, y: number, radius: number, alpha: number, color = '#ffd86b'): void {
+  if (alpha <= 0 || radius <= 0) return;
+  ctx.save();
+  ctx.globalAlpha *= alpha;
+  ctx.translate(x, y);
+  ctx.scale(radius, radius);
+  ctx.fillStyle = color;
+  ctx.fill(RING_PATH, 'evenodd');
+  ctx.restore();
+}
+
+function clamp01(value: number): number {
+  return Math.max(0, Math.min(1, value));
+}
+
+function lerp(a: number, b: number, t: number): number {
+  return a + (b - a) * t;
+}
+
+function easeInOut(value: number): number {
+  const t = clamp01(value);
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+}
+
+function easeOut(value: number): number {
+  const t = clamp01(value);
+  return 1 - Math.pow(1 - t, 3);
+}
+
+function easeOutBack(value: number): number {
+  const t = clamp01(value);
+  const c1 = 1.70158;
+  const c3 = c1 + 1;
+  return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+}
+
+// ============================================================
+// 抱抱转圈圈：先贴脸蹭蹭，再加速旋转两圈，落地晃悠悠收尾
+// ============================================================
 function drawHugSpin(ctx: CanvasRenderingContext2D, elapsedMs: number, durationMs: number): void {
-  const progress = Math.max(0, Math.min(1, elapsedMs / durationMs));
-  const fade = Math.min(1, elapsedMs / 160, (durationMs - elapsedMs) / 200);
-  const angle = progress * Math.PI * 2 * 1.5;
-  const bounce = Math.abs(Math.sin(progress * Math.PI * 4)) * 8;
-  const scale = 1.15;
+  const fade = Math.min(1, elapsedMs / 140, (durationMs - elapsedMs) / 200);
   const pivotX = hugScene.width * 0.5;
   const pivotY = hugScene.height * 0.52;
+  const scale = 1.15;
+
+  // 阶段：0~0.55s 蹭蹭蓄力，0.55~3.45s 旋转，3.45s~结束 落地回弹
+  const hugPhaseEnd = 550;
+  const spinEnd = 3450;
+  let spinProgress = 0;
+  if (elapsedMs >= hugPhaseEnd && elapsedMs < spinEnd) {
+    spinProgress = easeInOut((elapsedMs - hugPhaseEnd) / (spinEnd - hugPhaseEnd));
+  } else if (elapsedMs >= spinEnd) {
+    spinProgress = 1;
+  }
+  let angle = spinProgress * Math.PI * 2 * 2;
+  let hop = 0;
+  let squashX = 1;
+  let squashY = 1;
+  let pairTilt = 0;
+  let squeeze = 0;
+  let wobble = 0;
+
+  if (elapsedMs < hugPhaseEnd) {
+    // 抱紧蹭蹭：轻轻左右晃 + 弹性挤压
+    const t = elapsedMs / hugPhaseEnd;
+    const pulse = Math.sin(t * Math.PI * 2);
+    pairTilt = Math.sin(t * Math.PI * 3) * 0.05;
+    squashX = 1 + pulse * 0.035;
+    squashY = 1 - pulse * 0.03;
+    squeeze = 2.5 + pulse * 2.5;
+    wobble = Math.sin(t * Math.PI * 4) * 0.05;
+  } else if (elapsedMs < spinEnd) {
+    const s = (elapsedMs - hugPhaseEnd) / (spinEnd - hugPhaseEnd);
+    const speed = Math.sin(s * Math.PI); // 0 → 1 → 0
+    hop = Math.sin(s * Math.PI) * 34 + Math.abs(Math.sin(s * Math.PI * 3)) * 8;
+    squashX = 1 - speed * 0.03;
+    squashY = 1 + speed * 0.05;
+    squeeze = 2 + Math.sin(elapsedMs / 150) * 2;
+    wobble = Math.sin(angle * 2) * 0.055;
+    pairTilt = Math.sin(s * Math.PI * 4) * 0.025;
+  } else {
+    const t = clamp01((elapsedMs - spinEnd) / (durationMs - spinEnd));
+    // 落地压扁 + 回弹 + 余韵摇晃
+    const land = Math.sin(clamp01(t / 0.35) * Math.PI);
+    squashX = 1 + land * 0.08;
+    squashY = 1 - land * 0.1;
+    pairTilt = Math.sin(t * Math.PI * 5) * (1 - t) * 0.08;
+    hop = Math.sin(clamp01((t - 0.1) / 0.45) * Math.PI) * 14 * (1 - t);
+    squeeze = 4 + Math.sin(t * Math.PI * 3) * 1.5;
+    wobble = Math.sin(t * Math.PI * 6) * (1 - t) * 0.06;
+  }
 
   ctx.save();
   ctx.globalAlpha *= Math.max(0, fade);
-  drawGroundShadow(ctx, 300, 456, 166 + bounce * 1.4, 22, 0.1);
 
-  // 旋转残影弧线
-  ctx.save();
-  ctx.translate(300, 330 - bounce);
-  ctx.rotate(angle + 1.15);
-  ctx.fillStyle = 'rgba(242, 145, 168, .32)';
-  ctx.scale(170, 128);
-  ctx.fill(SWOOSH_PATH);
-  ctx.restore();
+  // 地面阴影随跳跃缩小变淡
+  const shadowRx = 166 * (1 - hop / 160) + squashX * 6;
+  drawGroundShadow(ctx, 300, 458, shadowRx, 21, 0.1 - hop / 1400);
+
+  // 旋转残影
+  if (spinProgress > 0.02 && spinProgress < 0.99) {
+    for (let i = 1; i <= 2; i += 1) {
+      ctx.save();
+      ctx.globalAlpha *= 0.16 / i;
+      ctx.translate(300, 330 - hop * 0.8);
+      ctx.rotate(angle - i * 0.22);
+      ctx.scale(scale, scale);
+      ctx.translate(-pivotX, -pivotY);
+      drawPart(ctx, hugScene, BASE_PALETTE, 'brown', () => {});
+      drawPart(ctx, hugScene, BASE_PALETTE, 'white', () => {});
+      ctx.restore();
+    }
+  }
+
+  // 旋转弧线
+  if (spinProgress > 0.02 && spinProgress < 0.98) {
+    const spinSpeed = Math.sin(clamp01((elapsedMs - hugPhaseEnd) / (spinEnd - hugPhaseEnd)) * Math.PI);
+    ctx.save();
+    ctx.translate(300, 330 - hop);
+    ctx.rotate(angle + 1.1);
+    ctx.globalAlpha *= clamp01(spinSpeed * 1.2);
+    ctx.fillStyle = 'rgba(242, 145, 168, .34)';
+    ctx.save();
+    ctx.translate(0, -4);
+    ctx.scale(178, 124);
+    ctx.fill(SWOOSH_PATH);
+    ctx.restore();
+    ctx.fillStyle = 'rgba(255, 216, 107, .5)';
+    ctx.save();
+    ctx.translate(0, 6);
+    ctx.scale(150, 96);
+    ctx.rotate(0.5);
+    ctx.fill(SWOOSH_PATH);
+    ctx.restore();
+    ctx.restore();
+  }
 
   ctx.save();
-  ctx.translate(300, 330 - bounce);
-  ctx.rotate(angle);
-  ctx.scale(scale, scale);
+  ctx.translate(300, 330 - hop);
+  ctx.rotate(angle + pairTilt);
+  ctx.scale(scale * squashX, scale * squashY);
   ctx.translate(-pivotX, -pivotY);
-  fillScene(ctx, hugScene, BASE_PALETTE);
+
+  // 布布（左）向中间挤压蹭蹭
+  drawPart(ctx, hugScene, BASE_PALETTE, 'brown', (c) => {
+    c.translate(76, 132);
+    c.rotate(-0.035 * (squeeze / 4) + wobble);
+    c.translate(squeeze, Math.sin(elapsedMs / 160) * 1.4);
+    c.translate(-76, -132);
+  });
+  // 一二（右）回应着贴过来
+  drawPart(ctx, hugScene, BASE_PALETTE, 'white', (c) => {
+    c.translate(170, 130);
+    c.rotate(0.035 * (squeeze / 4) - wobble);
+    c.translate(-squeeze, -Math.sin(elapsedMs / 160) * 1.4);
+    c.translate(-170, -130);
+  });
   ctx.restore();
 
-  // 飘在上方的心心
-  const heartPulse = 1 + Math.sin(elapsedMs / 170) * 0.12;
-  drawHeart(ctx, 300, 164 - 8 * Math.sin(progress * Math.PI * 3), 26 * heartPulse, '#f58aa5', 1, Math.sin(elapsedMs / 300) * 0.15);
-  for (let i = 0; i < 5; i += 1) {
-    const phase = (elapsedMs / 900 + i * 0.2) % 1;
-    const sx = 300 + Math.cos(i * 1.9 + elapsedMs / 420) * (132 + phase * 36);
-    const sy = 220 + Math.sin(i * 2.3 + elapsedMs / 360) * 70 - phase * 30;
-    drawSparkle(ctx, sx, sy, 12 * (1 - phase * 0.35), i % 2 === 0 ? '#ffd86b' : '#ffb1c5', (1 - phase) * 0.9, elapsedMs / 500 + i);
+  // 蹭蹭阶段的小心心
+  if (elapsedMs < hugPhaseEnd + 500) {
+    for (let i = 0; i < 3; i += 1) {
+      const t = clamp01((elapsedMs - i * 120) / 700);
+      if (t <= 0 || t >= 1) continue;
+      const side = i % 2 === 0 ? -1 : 1;
+      drawHeart(ctx, 300 + side * (42 + t * 46), 208 - t * 96, 11 + t * 4, '#f58aa5', Math.sin(t * Math.PI), side * t * 0.4);
+    }
+  }
+
+  // 主爱心与星星
+  const heartPulse = 1 + Math.sin(elapsedMs / 170) * 0.14;
+  drawHeart(ctx, 300, 172 - hop * 0.25 - 8 * Math.sin(spinProgress * Math.PI * 4), 26 * heartPulse, '#f58aa5', 1, Math.sin(elapsedMs / 300) * 0.16);
+  for (let i = 0; i < 6; i += 1) {
+    const phase = (elapsedMs / 1000 + i * 0.17) % 1;
+    const orbit = i * 1.05 + elapsedMs / 380;
+    const sx = 300 + Math.cos(orbit) * (120 + phase * 46);
+    const sy = 268 + Math.sin(orbit * 1.3) * (60 + phase * 18) - phase * 34;
+    drawSparkle(ctx, sx, sy, 11 * (1 - phase * 0.35), i % 2 === 0 ? '#ffd86b' : '#ffb1c5', (1 - phase) * 0.9, elapsedMs / 500 + i);
+  }
+
+  // 落地时的扩散光环
+  if (elapsedMs >= spinEnd) {
+    const t = clamp01((elapsedMs - spinEnd) / 600);
+    drawRing(ctx, 300, 440, 80 + t * 130, (1 - t) * 0.45, '#ffd86b');
   }
   ctx.restore();
 }
 
-// ---------------- 打屁屁 ----------------
+// ============================================================
+// 打屁屁：布布蓄力后仰 → 快速前倾拍下，一二受击压扁回弹
+// ============================================================
 function drawSpank(ctx: CanvasRenderingContext2D, elapsedMs: number, durationMs: number): void {
-  const period = 720;
+  const period = 700;
   const cycle = elapsedMs % period;
-  const hitAt = period * 0.6;
+  const hitAt = period * 0.62;
   const impactAge = cycle >= hitAt ? cycle - hitAt : Infinity;
-  const recentHit = impactAge < 280;
-  const jolt = recentHit ? Math.exp(-impactAge / 110) * Math.sin(impactAge / 24) : 0;
-  const bounce = recentHit ? Math.sin((impactAge / 280) * Math.PI) * 7 : 0;
-  const fade = Math.min(1, elapsedMs / 160, (durationMs - elapsedMs) / 200);
+  const recentHit = impactAge < 380;
+  const fade = Math.min(1, elapsedMs / 120, (durationMs - elapsedMs) / 180);
   const scale = 1.34;
   const pivotX = spankScene.width * 0.5;
   const pivotY = spankScene.height * 0.54;
 
+  // 布布（右）关键帧：蓄力后仰 → 快速前倾拍下 → 保持 → 收回
+  let brownRock = 0;
+  let brownX = 0;
+  let brownY = 0;
+  let brownSquash = 0;
+  if (cycle < hitAt * 0.72) {
+    const t = easeOut(cycle / (hitAt * 0.72));
+    brownRock = 0.085 * t;
+    brownX = 5 * t;
+    brownY = -3 * t;
+    brownSquash = -0.015 * t;
+  } else if (cycle < hitAt) {
+    const t = (cycle - hitAt * 0.72) / (hitAt - hitAt * 0.72);
+    const swing = t * t;
+    brownRock = lerp(0.085, -0.155, swing);
+    brownX = lerp(5, -17, swing);
+    brownY = lerp(-3, 2, swing);
+    brownSquash = lerp(-0.015, 0.02, swing);
+  } else if (cycle < hitAt + 120) {
+    brownRock = -0.155 + Math.sin((cycle - hitAt) / 120 * Math.PI * 2) * 0.015;
+    brownX = -17;
+    brownY = 2;
+    brownSquash = 0.02;
+  } else {
+    const t = easeInOut((cycle - hitAt - 120) / (period - hitAt - 120));
+    brownRock = lerp(-0.155, 0, t);
+    brownX = lerp(-17, 0, t);
+    brownY = lerp(2, 0, t);
+    brownSquash = lerp(0.02, 0, t);
+  }
+
+  // 一二（左）受击：压扁 + 弹跳回弹
+  let whiteSquash = 0;
+  let whiteLift = 0;
+  let whiteRock = 0;
+  if (recentHit) {
+    const decay = Math.exp(-impactAge / 120);
+    whiteSquash = Math.sin((impactAge / 110) * Math.PI) * 0.085 * decay + Math.sin(impactAge / 28) * 0.025 * decay;
+    whiteLift = Math.sin(clamp01(impactAge / 200) * Math.PI) * 6;
+    whiteRock = Math.sin(impactAge / 30) * 0.035 * decay;
+  } else if (cycle < hitAt) {
+    // 等待挨打时轻轻发抖
+    const t = cycle / hitAt;
+    whiteSquash = Math.sin(cycle / 45) * 0.004 * t;
+    whiteRock = Math.sin(cycle / 70) * 0.008 * t;
+  }
+
   ctx.save();
   ctx.globalAlpha *= Math.max(0, fade);
-  drawGroundShadow(ctx, 300, 466, 214, 24, 0.1);
+  drawGroundShadow(ctx, 300, 466, 214 - whiteLift, 23, 0.1);
 
   ctx.save();
-  ctx.translate(300 + jolt * 3.5, 334 + bounce * 0.35);
-  ctx.rotate(jolt * 0.018);
-  ctx.scale(scale * (1 - jolt * 0.012), scale * (1 + jolt * 0.008));
+  ctx.translate(300, 334);
+  ctx.rotate(Math.sin(elapsedMs / 500) * 0.006 + (recentHit ? Math.sin(impactAge / 26) * 0.008 * Math.exp(-impactAge / 110) : 0));
+  ctx.scale(scale, scale);
   ctx.translate(-pivotX, -pivotY);
-  fillScene(ctx, spankScene, BASE_PALETTE);
 
-  // 参考图里的“啪！”作为独立矢量图层，每个节拍放大弹出
-  let pop = 0.9 + 0.1 * Math.min(1, cycle / hitAt);
-  let textAlpha = 0.95;
-  if (recentHit) {
-    const u = impactAge / 280;
-    pop = 1 + 0.24 * Math.sin(u * Math.PI);
-    textAlpha = 1 - 0.15 * u;
+  // 布布（右）
+  drawPart(ctx, spankScene, BASE_PALETTE, 'brown', (c) => {
+    c.translate(176 + brownX, 232 + brownY);
+    c.rotate(brownRock);
+    c.scale(1 + brownSquash, 1 - brownSquash * 0.6);
+    c.translate(-176, -232);
+  });
+  // 一二（左）
+  drawPart(ctx, spankScene, BASE_PALETTE, 'white', (c) => {
+    c.translate(92, 252 - whiteLift);
+    c.rotate(whiteRock);
+    c.scale(1 + whiteSquash, 1 - whiteSquash);
+    c.translate(-92, -252);
+  });
+
+  // 参考图里的“啪!”独立图层：拍中瞬间弹出
+  if (cycle >= hitAt - 30) {
+    const age = Math.max(0, cycle - hitAt);
+    const popIn = easeOutBack(clamp01(age / 110));
+    const pop = 0.55 + popIn * 0.45 + Math.sin(clamp01(age / 190) * Math.PI) * 0.22;
+    const alpha = clamp01(age / 50) * (age > 380 ? Math.max(0.15, 1 - clamp01((age - 380) / 160) * 0.85) : 1);
+    drawSceneText(ctx, spankScene, BASE_PALETTE.ink, (c) => {
+      c.globalAlpha *= alpha;
+      c.translate(64, 136);
+      c.rotate(-0.035 + (1 - popIn) * 0.2);
+      c.scale(pop, pop);
+      c.translate(-64, -136);
+    });
   }
-  ctx.save();
-  ctx.globalAlpha *= textAlpha;
-  ctx.translate(64, 136);
-  ctx.rotate(-0.035 + jolt * 0.03);
-  ctx.scale(pop, pop);
-  ctx.translate(-64, -136);
-  fillSceneText(ctx, spankScene, BASE_PALETTE.ink);
-  ctx.restore();
 
-  // 拍击瞬间的小星星
+  // 受击特效：扩散光环、星星、手掌红印、飞出的汗珠
   if (recentHit) {
-    const u = impactAge / 280;
+    const u = clamp01(impactAge / 380);
     const alpha = 1 - u;
-    for (let i = 0; i < 4; i += 1) {
-      const angle = -0.7 + i * 0.55;
+    drawRing(ctx, 150, 190, 16 + easeOut(u) * 54, alpha * 0.6, '#f6b24a');
+    for (let i = 0; i < 5; i += 1) {
+      const angle = -2.3 + i * 0.62;
+      const distance = 30 + easeOut(u) * 56;
       drawSparkle(
         ctx,
-        158 + Math.cos(angle) * (56 + u * 18),
-        150 + Math.sin(angle) * (44 + u * 14),
-        9 * (0.6 + alpha * 0.6),
-        '#f6b24a',
+        150 + Math.cos(angle) * distance,
+        190 + Math.sin(angle) * distance * 0.75,
+        10 * (0.4 + alpha * 0.8),
+        i % 2 === 0 ? '#f6b24a' : '#f58aa5',
         alpha,
-        u * 2,
+        u * 2.2 + i,
       );
+    }
+    // 红手印
+    ctx.save();
+    ctx.globalAlpha *= alpha * 0.5;
+    ctx.fillStyle = '#f58aa5';
+    ctx.translate(152, 196);
+    ctx.rotate(-0.25);
+    ctx.scale(13 + u * 5, 17 + u * 6);
+    ctx.fill(SHADOW_PATH);
+    ctx.restore();
+    // 汗珠
+    for (let i = 0; i < 3; i += 1) {
+      const d = clamp01((impactAge - i * 30) / 320);
+      if (d <= 0 || d >= 1) continue;
+      ctx.save();
+      ctx.globalAlpha *= (1 - d) * 0.9;
+      ctx.translate(84 + i * 10 + Math.sin(d * 6 + i) * 8, 188 - d * 42 + i * 10);
+      ctx.rotate(0.4 + i * 0.3);
+      ctx.scale(4.2, 6.2);
+      ctx.fillStyle = '#a9dff0';
+      ctx.fill(DROP_PATH);
+      ctx.restore();
     }
   }
   ctx.restore();
   ctx.restore();
 }
 
-// ---------------- 相互骑（轮流换人当大马） ----------------
+// ============================================================
+// 相互骑：从左侧一路小跑出发，半程换人对调毛色，再跑回来
+// ============================================================
+const RIDE_SCALE = 1.72;
+const RIDE_PIVOT_X = rideScene.width * 0.46;
+const RIDE_PIVOT_Y = rideScene.height * 0.62;
+const RIDE_MOUNT_PIVOT = { x: 82, y: 146 };
+const RIDE_RIDER_PIVOT = { x: 92, y: 94 };
+
 function drawRide(ctx: CanvasRenderingContext2D, elapsedMs: number, durationMs: number): void {
   const half = durationMs / 2;
   const firstHalf = elapsedMs < half;
   const local = firstHalf ? elapsedMs : elapsedMs - half;
-  const progress = Math.max(0, Math.min(1, local / half));
+  const progress = clamp01(local / half);
   const dir = firstHalf ? 1 : -1;
-  const x = 300 + dir * Math.sin(progress * Math.PI) * 68;
-  const stride = local / 120;
-  const bob = Math.abs(Math.sin(stride)) * 9;
-  const rock = Math.sin(stride) * 0.028;
-  const fade = Math.min(1, elapsedMs / 160, (durationMs - elapsedMs) / 200);
-  const scale = 1.88;
-  const pivotX = rideScene.width * 0.46;
-  const pivotY = rideScene.height * 0.6;
+  const x = firstHalf ? lerp(160, 440, easeInOut(progress)) : lerp(440, 160, easeInOut(progress));
+  const speed = Math.sin(progress * Math.PI);
+  const stride = local / 105;
+  const fade = Math.min(1, elapsedMs / 160, (durationMs - elapsedMs) / 220);
+  const palette = firstHalf ? BASE_PALETTE : SWAPPED_PALETTE;
+
+  // 换人的瞬间来一个小跳
+  const nearMid = Math.abs(elapsedMs - half);
+  const swapHop = nearMid < 300 ? Math.sin((1 - nearMid / 300) * Math.PI) * 26 : 0;
+  const bounce = (6 + Math.abs(Math.sin(stride)) * 9) * speed;
+  const bodyY = 348 - bounce - swapHop;
+  const mountRock = (Math.sin(stride) * 0.045 + 0.03) * speed * dir;
+  const mountSquash = Math.sin(stride * 2) * 0.028 * speed;
 
   ctx.save();
   ctx.globalAlpha *= Math.max(0, fade);
-  drawGroundShadow(ctx, x, 454, 158, 22, 0.11);
+  drawGroundShadow(ctx, x, 455, 152 - bounce * 1.6 - swapHop * 1.2, 21, 0.11);
 
   // 身后扬起的灰尘
-  for (let i = 0; i < 4; i += 1) {
-    const phase = ((local / 640) + i * 0.25) % 1;
-    const dustX = x - dir * (100 + phase * 90);
-    const dustY = 436 - phase * 16;
-    const size = 15 + phase * 12;
+  for (let i = 0; i < 5; i += 1) {
+    const phase = ((local / 620) + i * 0.2) % 1;
+    const dustX = x - dir * (92 + phase * 150);
+    const dustY = 444 - phase * 18 + Math.sin(i * 2.1) * 4;
+    const size = 12 + phase * 14;
     ctx.save();
-    ctx.globalAlpha *= (1 - phase) * 0.6;
+    ctx.globalAlpha *= (1 - phase) * 0.62 * (0.35 + speed * 0.65);
     ctx.translate(dustX, dustY);
     ctx.scale(size, size * 0.72);
     ctx.fillStyle = '#ead4c5';
     ctx.fill(DUST_PATH);
     ctx.strokeStyle = 'rgba(85, 50, 38, .22)';
-    ctx.lineWidth = 4;
+    ctx.lineWidth = 5;
     ctx.stroke(DUST_PATH);
     ctx.restore();
   }
 
+  // 速度线
+  for (let i = 0; i < 3; i += 1) {
+    const phase = ((local / 520) + i * 0.33) % 1;
+    const lineX = x - dir * (110 + phase * 110);
+    const lineY = 336 + i * 22 + Math.sin(i * 3.1) * 6;
+    ctx.save();
+    ctx.globalAlpha *= (1 - phase) * 0.4 * speed;
+    ctx.translate(lineX, lineY);
+    ctx.scale(34 + i * 8, 6);
+    ctx.fillStyle = i === 1 ? '#a9dff0' : '#f58aa5';
+    ctx.fill(STREAK_PATH);
+    ctx.restore();
+  }
+
   ctx.save();
-  ctx.translate(x, 344 - bob);
-  // 原图朝左；向右走时整体镜像，向左走时保持原方向
-  ctx.scale(-dir * scale, scale);
-  ctx.rotate(rock);
-  ctx.translate(-pivotX, -pivotY);
-  fillScene(ctx, rideScene, firstHalf ? BASE_PALETTE : SWAPPED_PALETTE);
+  ctx.translate(x, bodyY);
+  // 原图朝左；第一程向右走需要镜像
+  ctx.scale(-dir * RIDE_SCALE, RIDE_SCALE);
+  ctx.translate(-RIDE_PIVOT_X, -RIDE_PIVOT_Y);
+
+  // 大马：每一步落地时压扁、腾空时拉长
+  drawPart(ctx, rideScene, palette, 'mount', (c) => {
+    c.translate(RIDE_MOUNT_PIVOT.x, RIDE_MOUNT_PIVOT.y);
+    c.rotate(mountRock);
+    c.scale(1 - mountSquash, 1 + mountSquash);
+    c.translate(-RIDE_MOUNT_PIVOT.x, -RIDE_MOUNT_PIVOT.y);
+  });
+
+  // 骑手：比大马慢半拍地颠起来，身体前后晃，手里的杆子跟着甩
+  const riderBob = -(5 + Math.abs(Math.sin(stride - 0.65)) * 8) * speed;
+  const riderRock = (Math.sin(stride - 0.55) * 0.085 - 0.035) * speed * dir + Math.sin(elapsedMs / 170) * 0.015;
+  const riderSquash = Math.sin(stride * 2 - 0.9) * 0.03 * speed;
+  drawPart(ctx, rideScene, palette, 'rider', (c) => {
+    c.translate(RIDE_RIDER_PIVOT.x, RIDE_RIDER_PIVOT.y);
+    c.rotate(riderRock);
+    c.scale(1 + riderSquash, 1 - riderSquash);
+    c.translate(-RIDE_RIDER_PIVOT.x, riderBob - RIDE_RIDER_PIVOT.y);
+  });
   ctx.restore();
 
-  // 换人瞬间的星星与爱心
-  const nearMid = Math.abs(elapsedMs - half);
-  if (nearMid < 260) {
-    const u = 1 - nearMid / 260;
-    for (let i = 0; i < 5; i += 1) {
-      const angle = (i * Math.PI * 2) / 5 + elapsedMs / 220;
+  // 小木棍上的爱心跟随颠簸一闪一闪
+  const heartX = x - dir * 78;
+  const heartY = bodyY - 118 + Math.sin(stride - 0.6) * 6 * speed;
+  const heartAlpha = 0.45 + 0.45 * Math.abs(Math.sin(stride * 0.5));
+  drawHeart(ctx, heartX, heartY, 11 + Math.sin(stride) * 2, '#f58aa5', heartAlpha, Math.sin(stride) * 0.3);
+
+  // 换人瞬间：小跳 + 星星爱心爆发 + 光环
+  if (nearMid < 360) {
+    const u = 1 - nearMid / 360;
+    for (let i = 0; i < 6; i += 1) {
+      const angle = (i * Math.PI * 2) / 6 + elapsedMs / 180;
       drawSparkle(
         ctx,
-        300 + Math.cos(angle) * (74 + (1 - u) * 30),
-        276 + Math.sin(angle) * (42 + (1 - u) * 20),
-        15 * u + 4,
-        '#ffd86b',
+        x + Math.cos(angle) * (64 + (1 - u) * 36),
+        bodyY - 70 + Math.sin(angle) * (46 + (1 - u) * 26),
+        15 * u + 5,
+        i % 2 === 0 ? '#ffd86b' : '#ffb1c5',
         u,
-        u * 2,
+        u * 2.2,
       );
     }
-    drawHeart(ctx, 300, 238, 24 * u + 6, '#f47c9b', u);
+    drawHeart(ctx, x, bodyY - 118, 24 * u + 8, '#f47c9b', u);
+    drawRing(ctx, x, bodyY - 26, 62 + (1 - u) * 92, u * 0.55, '#ffd86b');
   }
   ctx.restore();
 }
