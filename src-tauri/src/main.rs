@@ -76,6 +76,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             desktop::get_pet_settings,
+            desktop::export_archive,
             desktop::set_pet_preference,
             desktop::touch_profile,
             desktop::feed_pet,

@@ -665,6 +665,33 @@ pub fn get_pet_settings(app: AppHandle, desktop: State<'_, Desktop>) -> PetSetti
     }
 }
 
+/// 把前端组装的陪伴档案 JSON 写入用户下载目录（没有下载目录时退回文档目录）。
+#[tauri::command]
+pub fn export_archive(app: AppHandle, filename: String, content: String) -> Result<String, String> {
+    let dir = app
+        .path()
+        .download_dir()
+        .or_else(|_| app.path().document_dir())
+        .map_err(|error| error.to_string())?;
+    fs::create_dir_all(&dir).map_err(|error| error.to_string())?;
+    let clean: String = filename
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+        .take(80)
+        .collect();
+    let mut name = if clean.is_empty() {
+        "yierbubu-archive.json".to_string()
+    } else {
+        clean
+    };
+    if !name.to_ascii_lowercase().ends_with(".json") {
+        name.push_str(".json");
+    }
+    let path = dir.join(name);
+    fs::write(&path, content.as_bytes()).map_err(|error| error.to_string())?;
+    Ok(path.to_string_lossy().into_owned())
+}
+
 #[tauri::command]
 pub fn touch_profile(desktop: State<'_, Desktop>, today_day: u32) -> Result<Profile, String> {
     let mut file = desktop.file.lock().unwrap();

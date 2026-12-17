@@ -44,10 +44,11 @@ import { applyTheme } from './theme';
 import { levelFor } from './levels';
 import { moodForScore, moodLabel } from './mood';
 import {
-  badgeDefs, fishDexMask, fishSpecies, readFishCounts, readUnlockedBadges, type BadgeId, type FishSpecies, type StageToast,
+  badgeDefs, fishAvailableAt, fishDexMask, fishSpecies, readFishCounts, readUnlockedBadges,
+  type BadgeId, type FishSpecies, type StageToast,
 } from './collection';
 import { diaryStorageKey, timelineStorageKey, type DiaryEntry, type TimelineEvent } from './journal';
-import { populateAmbience, seasonalAccessoryFor } from './ambience';
+import { festivalStoryFor, populateAmbience, seasonalAccessoryFor } from './ambience';
 import { drawOffworkOverlay, offworkMs } from './offwork';
 import type { PetProfile } from './desktopApi';
 import {
@@ -382,13 +383,17 @@ function writeStoredJson(key: string, value: unknown): void {
 }
 
 function pickFishSpecies(): FishSpecies {
-  const total = fishSpecies.reduce((sum, item) => sum + item.weight, 0);
+  // 夜猫鱼 / 晨曦鱼只在各自的时段出现；其余鱼全天可用。
+  const hour = new Date().getHours();
+  const available = fishSpecies.filter((item) => fishAvailableAt(item, hour));
+  const pool = available.length > 0 ? available : fishSpecies.filter((item) => !item.hours);
+  const total = pool.reduce((sum, item) => sum + item.weight, 0);
   let roll = Math.random() * total;
-  for (const item of fishSpecies) {
+  for (const item of pool) {
     roll -= item.weight;
     if (roll <= 0) return item;
   }
-  return fishSpecies[0];
+  return pool[0] ?? fishSpecies[0];
 }
 
 function markFishCaught(id: string): void {
@@ -2689,7 +2694,66 @@ async function startBearScene(
     return true;
   }
 
-  /** 时段小剧情：12:30–14:00 午休、19:00 下班整理桌面；每个时段每天只触发一次。 */
+  function triggerAfternoonTea(now: number): boolean {
+    if (activeIdle !== null || idleExit || pendingSleep || isFocusActive() || characterSwitch
+      || exitStartedAt !== null || isHidden()) return false;
+    lastActivityAt = now;
+    startIdle('boba', now);
+    speech.sayText(pickLine([
+      '下午三点啦，来杯下午茶提提神吧～',
+      '15:00 下午茶时间！我先嘬一口奶茶',
+      '下午茶到～今天也辛苦啦，歇一小会儿',
+    ]), 3_000);
+    render();
+    scheduleIdleTick(now);
+    scheduleMotion();
+    return true;
+  }
+
+  function triggerEveningStretch(now: number): boolean {
+    if (activeIdle !== null || idleExit || pendingSleep || isFocusActive() || characterSwitch
+      || exitStartedAt !== null || isHidden()) return false;
+    lastActivityAt = now;
+    startIdle('stretch', now);
+    speech.sayText(pickLine([
+      '晚上九点啦，起来伸个懒腰、喝口水吧～',
+      '21:00 咯，活动一下肩颈，别一直坐着',
+      '九点啦，站起来走走，眼睛也休息一下',
+    ]), 3_200);
+    spawnFloatText('💧 喝口水');
+    render();
+    scheduleIdleTick(now);
+    scheduleMotion();
+    return true;
+  }
+
+  function triggerBedtimeReminder(now: number): boolean {
+    if (activeIdle !== null || idleExit || pendingSleep || isFocusActive() || characterSwitch
+      || exitStartedAt !== null || isHidden()) return false;
+    speech.sayText(pickLine([
+      '快 11 点啦，准备休息吧，别熬夜哦～',
+      '23:00 咯，今天辛苦了，早点睡吧',
+      '夜深了，再忙也要记得睡觉呀 {name}',
+    ]), 3_200);
+    spawnFloatText('🌙 该睡啦');
+    spawnHeart();
+    return true;
+  }
+
+  function triggerFestivalStory(nowDate: Date): void {
+    const story = festivalStoryFor(nowDate);
+    if (!story) return;
+    const today = localDayNumber(nowDate);
+    if (readStoredNumber('yierbubu.festivalDay', 0) === today) return;
+    if (activeIdle !== null || idleExit || pendingSleep || offworkStartedAt !== null || isFocusActive()
+      || speech.liveText() !== null) return;
+    writeStoredNumber('yierbubu.festivalDay', today);
+    speech.sayText(pickLine(story.lines), 3_600);
+    spawnFloatText(story.float);
+    for (let i = 0; i < 4; i += 1) window.setTimeout(spawnHeart, i * 100);
+  }
+
+  /** 时段小剧情：午休、下午茶、下班整理、晚间伸展、睡前提醒与节日小剧情；每个时段/节日每天只触发一次。 */
   function checkScheduleEvents(): void {
     if (isHidden() || exitStartedAt !== null || entranceStartedAt !== null || characterSwitch || isManualInteractionActive()) return;
     const nowDate = new Date();
@@ -2728,6 +2792,19 @@ async function startBearScene(
     if (minutes >= offworkStart && minutes < offworkEnd && readStoredNumber('yierbubu.offworkDay', 0) !== today) {
       if (triggerOffworkTidy(performance.now())) writeStoredNumber('yierbubu.offworkDay', today);
     }
+    // 15:00–15:30 下午茶
+    if (minutes >= 15 * 60 && minutes < 15 * 60 + 30 && readStoredNumber('yierbubu.teaBreakDay', 0) !== today) {
+      if (triggerAfternoonTea(performance.now())) writeStoredNumber('yierbubu.teaBreakDay', today);
+    }
+    // 21:00–21:20 晚间伸展 / 喝水
+    if (minutes >= 21 * 60 && minutes < 21 * 60 + 20 && readStoredNumber('yierbubu.stretchDay', 0) !== today) {
+      if (triggerEveningStretch(performance.now())) writeStoredNumber('yierbubu.stretchDay', today);
+    }
+    // 23:00–23:30 睡前提醒
+    if (minutes >= 23 * 60 && minutes < 23 * 60 + 30 && readStoredNumber('yierbubu.bedtimeDay', 0) !== today) {
+      if (triggerBedtimeReminder(performance.now())) writeStoredNumber('yierbubu.bedtimeDay', today);
+    }
+    triggerFestivalStory(nowDate);
   }
 
   function completeFocusRound(): void {
@@ -2825,6 +2902,8 @@ async function startBearScene(
       goldfish: ['金鱼！亮闪闪的', '金鱼上钩啦，好漂亮', '哇，是金鱼！'],
       koi: ['稀有！锦鲤上钩啦！今天运气不错', '锦鲤！快许个愿', '居然是锦鲤，太幸运了'],
       puffer: ['稀有！河豚鼓起来了', '河豚！小心别被扎到', '河豚上钩啦，圆滚滚的'],
+      night: ['夜猫鱼！只在深夜现身的神秘鱼', '哇，夜猫鱼上钩了，它好像还没睡醒', '夜猫鱼！今晚的熬夜勋章'],
+      dawn: ['晨曦鱼！早起的人运气真好', '是晨曦鱼，鳞片像朝霞一样', '晨曦鱼上钩啦，早安！'],
     };
     const pool = catchLines[species.id] ?? [`${species.name}上钩啦！`];
     speech.sayText(pool[Math.floor(Math.random() * pool.length)], 1_800);

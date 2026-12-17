@@ -1,15 +1,41 @@
 import { fishDexMask, fishSpecies, readFishCounts, type FishSpecies } from './collection';
 
+interface RosterEntry {
+  id: string;
+  speciesId: string;
+  name?: string;
+}
+
 interface AquariumFish {
+  id: string;
   species: FishSpecies;
+  name: string;
   x: number;
-  baseY: number;
+  y: number;
+  homeY: number;
   amp: number;
   freq: number;
   phase: number;
   speed: number;
   scale: number;
   direction: 1 | -1;
+  /** 改名/喂食后短暂显示名字标签。 */
+  labelUntil: number;
+}
+
+interface Food {
+  x: number;
+  y: number;
+  vy: number;
+  floorTime: number;
+}
+
+interface Popup {
+  x: number;
+  y: number;
+  life: number;
+  text: string;
+  color: string;
 }
 
 interface Bubble {
@@ -24,6 +50,9 @@ interface Seaweed {
   height: number;
   phase: number;
 }
+
+const rosterKey = 'yierbubu.aquarium';
+const maxFish = 24;
 
 const bubbles: Bubble[] = [
   { x: 120, y: 180, r: 4, speed: 26 }, { x: 260, y: 250, r: 3, speed: 34 }, { x: 420, y: 120, r: 5, speed: 22 },
@@ -43,18 +72,26 @@ function speciesColors(species: FishSpecies): { body: string; belly: string; fin
     case 'goldfish': return { body: '#ff9f43', belly: '#ffd9ad', fin: '#f27c1e' };
     case 'koi': return { body: '#fffaf2', belly: '#ffffff', fin: '#f3a7a7' };
     case 'puffer': return { body: '#f6c56b', belly: '#fff0c4', fin: '#dea54a' };
+    case 'night': return { body: '#6f7fe0', belly: '#d7dcff', fin: '#4a57b8' };
+    case 'dawn': return { body: '#ff9fb8', belly: '#ffe3ec', fin: '#f4789a' };
     default: return { body: '#9fd3e8', belly: '#e8f8ff', fin: '#6fb5d1' };
   }
 }
 
-function drawFish(ctx: CanvasRenderingContext2D, fish: AquariumFish, time: number): void {
+function drawFish(ctx: CanvasRenderingContext2D, fish: AquariumFish, time: number, now: number): void {
   const { species } = fish;
   const colors = speciesColors(species);
-  const y = fish.baseY + Math.sin(time * fish.freq + fish.phase) * fish.amp;
   const isPuffer = species.id === 'puffer';
   ctx.save();
-  ctx.translate(fish.x, y);
-  ctx.scale((fish.direction * fish.scale), fish.scale);
+  ctx.translate(fish.x, fish.y);
+  if (fish.id === selectedId) {
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 34 * fish.scale, 27 * fish.scale, 0, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(255, 255, 255, .85)';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+  }
+  ctx.scale(fish.direction * fish.scale, fish.scale);
   // 尾巴
   const wag = Math.sin(time * 5.2 + fish.phase) * 0.35;
   ctx.save();
@@ -96,7 +133,7 @@ function drawFish(ctx: CanvasRenderingContext2D, fish: AquariumFish, time: numbe
   ctx.globalAlpha = 0.78;
   ctx.fill();
   ctx.globalAlpha = 1;
-  // 锦鲤花纹
+  // 花纹
   if (species.id === 'koi') {
     ctx.fillStyle = '#ff7b54';
     ctx.beginPath();
@@ -108,6 +145,19 @@ function drawFish(ctx: CanvasRenderingContext2D, fish: AquariumFish, time: numbe
     ctx.fill();
   } else if (species.id === 'goldfish') {
     ctx.fillStyle = 'rgba(255, 255, 255, .32)';
+    ctx.beginPath();
+    ctx.ellipse(-4, -6, 8, 3, 0.1, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (species.id === 'night') {
+    // 夜猫鱼身上的小月牙
+    ctx.fillStyle = '#ffe58a';
+    ctx.beginPath();
+    ctx.arc(-5, -3, 4.5, 0.25 * Math.PI, 1.55 * Math.PI);
+    ctx.arc(-2.5, -3, 3.6, 1.4 * Math.PI, 0.4 * Math.PI, true);
+    ctx.closePath();
+    ctx.fill();
+  } else if (species.id === 'dawn') {
+    ctx.fillStyle = 'rgba(255, 255, 255, .4)';
     ctx.beginPath();
     ctx.ellipse(-4, -6, 8, 3, 0.1, 0, Math.PI * 2);
     ctx.fill();
@@ -129,9 +179,26 @@ function drawFish(ctx: CanvasRenderingContext2D, fish: AquariumFish, time: numbe
   ctx.fillStyle = '#ffffff';
   ctx.fill();
   ctx.restore();
+
+  // 名字标签：自己起的名字会一直显示，刚改名/喂食时短暂显示
+  if (fish.name && (now < fish.labelUntil || fish.id === selectedId)) {
+    ctx.save();
+    ctx.font = 'bold 15px "Microsoft YaHei", system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const width = ctx.measureText(fish.name).width + 16;
+    const labelY = fish.y - 34 * fish.scale;
+    ctx.fillStyle = 'rgba(72, 52, 40, .78)';
+    ctx.beginPath();
+    ctx.roundRect(fish.x - width / 2, labelY - 11, width, 22, 11);
+    ctx.fill();
+    ctx.fillStyle = '#fffdf8';
+    ctx.fillText(fish.name, fish.x, labelY + 0.5);
+    ctx.restore();
+  }
 }
 
-function drawAquarium(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, time: number): void {
+function drawAquarium(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, time: number, now: number): void {
   const width = canvas.width;
   const height = canvas.height;
   const gradient = ctx.createLinearGradient(0, 0, 0, height);
@@ -201,9 +268,29 @@ function drawAquarium(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, 
     ctx.fillStyle = 'rgba(255, 255, 255, .25)';
     ctx.fill();
   }
+  // 鱼食
+  for (const food of foods) {
+    ctx.beginPath();
+    ctx.arc(food.x, food.y, 4.5, 0, Math.PI * 2);
+    ctx.fillStyle = '#c98a4a';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(91, 58, 36, .5)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
   // 鱼（小的画在后面，显得有层次）
   const ordered = [...fishes].sort((a, b) => a.scale - b.scale);
-  for (const fish of ordered) drawFish(ctx, fish, time);
+  for (const fish of ordered) drawFish(ctx, fish, time, now);
+  // 爱心/提示
+  for (const popup of popups) {
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, Math.min(1, popup.life * 1.4));
+    ctx.font = 'bold 20px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = popup.color;
+    ctx.fillText(popup.text, popup.x, popup.y);
+    ctx.restore();
+  }
   // 玻璃反光
   ctx.save();
   ctx.globalAlpha = 0.3;
@@ -215,7 +302,154 @@ function drawAquarium(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, 
 }
 
 let fishes: AquariumFish[] = [];
+let foods: Food[] = [];
+let popups: Popup[] = [];
+let roster: RosterEntry[] = [];
+let selectedId: string | null = null;
 let started = false;
+let canvasEl: HTMLCanvasElement | null = null;
+let countElRef: HTMLElement | null = null;
+let emptyElRef: HTMLElement | null = null;
+let totalCaughtRef = 0;
+let caughtSpeciesRef = 0;
+let fedCount = 0;
+const pointer = { x: -999, y: -999, inside: false, lastMoveAt: 0 };
+
+function readRoster(): RosterEntry[] {
+  try {
+    const raw = localStorage.getItem(rosterKey);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((item): item is RosterEntry => Boolean(item) && typeof item === 'object'
+        && typeof (item as RosterEntry).id === 'string'
+        && typeof (item as RosterEntry).speciesId === 'string')
+      .map((item) => ({ id: item.id, speciesId: item.speciesId, name: typeof item.name === 'string' ? item.name.slice(0, 8) : '' }));
+  } catch {
+    return [];
+  }
+}
+
+function writeRoster(entries: RosterEntry[] = roster): void {
+  try { localStorage.setItem(rosterKey, JSON.stringify(entries)); } catch { /* ignore */ }
+}
+
+function syncRoster(mask: number, counts: Record<string, number>, totalCaught: number): RosterEntry[] {
+  const stored = readRoster();
+  const result: RosterEntry[] = [];
+  const usedIds = new Set<string>();
+  fishSpecies.forEach((species, index) => {
+    if ((mask & (1 << index)) === 0) return;
+    const storedCount = counts[species.id] ?? 0;
+    const fallback = 1 + Math.min(3, Math.floor(totalCaught / 150));
+    const desired = Math.max(1, Math.min(8, storedCount > 0 ? storedCount : fallback));
+    const existing = stored.filter((entry) => entry.speciesId === species.id);
+    for (let i = 0; i < desired && result.length < maxFish; i += 1) {
+      let entry = existing[i];
+      if (!entry) {
+        let id = `${species.id}-${i + 1}`;
+        let suffix = 2;
+        while (usedIds.has(id)) { id = `${species.id}-${i + 1}-${suffix}`; suffix += 1; }
+        entry = { id, speciesId: species.id, name: '' };
+      }
+      if (usedIds.has(entry.id)) continue;
+      usedIds.add(entry.id);
+      result.push({ id: entry.id, speciesId: species.id, name: entry.name?.slice(0, 8) ?? '' });
+    }
+  });
+  if (JSON.stringify(result) !== JSON.stringify(stored)) writeRoster(result);
+  return result;
+}
+
+function updateCountText(): void {
+  if (!countElRef) return;
+  const totalText = totalCaughtRef > 0 ? `历史共钓到 ${totalCaughtRef} 条` : '还没有钓鱼记录';
+  const fedText = fedCount > 0 ? ` · 本次投喂 ${fedCount} 次` : '';
+  countElRef.textContent = `图鉴 ${caughtSpeciesRef}/${fishSpecies.length} 种 · 鱼缸 ${fishes.length} 条 · ${totalText}${fedText}`;
+}
+
+function selectedFish(): AquariumFish | null {
+  return selectedId ? fishes.find((fish) => fish.id === selectedId) ?? null : null;
+}
+
+function refreshRenamePanel(): void {
+  const panel = document.querySelector<HTMLDivElement>('#aquarium-rename');
+  const selected = document.querySelector<HTMLSpanElement>('#aquarium-selected');
+  const nameInput = document.querySelector<HTMLInputElement>('#aquarium-name');
+  if (!panel || !selected || !nameInput) return;
+  const fish = selectedFish();
+  if (!fish) {
+    panel.hidden = true;
+    return;
+  }
+  selected.textContent = `${fish.species.name} · ${fish.name || '还没起名字'}`;
+  if (document.activeElement !== nameInput) nameInput.value = fish.name || '';
+  nameInput.placeholder = `给${fish.species.name}起个名字…`;
+  panel.hidden = false;
+}
+
+function bindControls(): void {
+  if (started) return;
+  const canvas = canvasEl;
+  const nameInput = document.querySelector<HTMLInputElement>('#aquarium-name');
+  const saveButton = document.querySelector<HTMLButtonElement>('#aquarium-name-save');
+  const saveName = () => {
+    const fish = selectedFish();
+    if (!fish || !nameInput) return;
+    const name = nameInput.value.trim().slice(0, 8);
+    fish.name = name;
+    fish.labelUntil = performance.now() + 4_000;
+    const entry = roster.find((item) => item.id === fish.id);
+    if (entry) {
+      entry.name = name;
+      writeRoster();
+    }
+    popups.push({ x: fish.x, y: fish.y - 26 * fish.scale, life: 1, text: '♥', color: '#e86a8a' });
+    refreshRenamePanel();
+  };
+  saveButton?.addEventListener('click', saveName);
+  nameInput?.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      saveName();
+    }
+  });
+  if (!canvas) return;
+
+  const canvasPoint = (event: PointerEvent): { x: number; y: number } => {
+    const box = canvas.getBoundingClientRect();
+    return {
+      x: (event.clientX - box.left) * canvas.width / Math.max(1, box.width),
+      y: (event.clientY - box.top) * canvas.height / Math.max(1, box.height),
+    };
+  };
+  canvas.addEventListener('pointermove', (event) => {
+    const point = canvasPoint(event);
+    pointer.x = point.x;
+    pointer.y = point.y;
+    pointer.inside = true;
+    pointer.lastMoveAt = performance.now();
+  });
+  canvas.addEventListener('pointerleave', () => { pointer.inside = false; });
+  canvas.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0) return;
+    const point = canvasPoint(event);
+    // 点在鱼身上：选中它，显示改名栏
+    const hit = [...fishes]
+      .reverse()
+      .find((fish) => Math.hypot(fish.x - point.x, fish.y - point.y) <= 30 * fish.scale);
+    if (hit) {
+      selectedId = hit.id;
+      hit.labelUntil = performance.now() + 4_000;
+      refreshRenamePanel();
+      return;
+    }
+    // 点在水里：撒一颗鱼食
+    if (foods.length >= 12) foods.shift();
+    foods.push({ x: Math.max(24, Math.min(canvas.width - 24, point.x)), y: Math.max(20, Math.min(canvas.height - 50, point.y)), vy: 16 + Math.random() * 10, floorTime: 0 });
+  });
+}
 
 /** 根据图鉴与本地钓鱼计数重建鱼缸并启动动画（设置页首次打开或重新打开时调用）。 */
 export function mountAquarium(
@@ -224,42 +458,58 @@ export function mountAquarium(
   emptyEl: HTMLElement,
   totalCaught: number,
 ): void {
+  canvasEl = canvas;
+  countElRef = countEl;
+  emptyElRef = emptyEl;
+  totalCaughtRef = totalCaught;
   const mask = fishDexMask();
   const counts = readFishCounts();
+  roster = syncRoster(mask, counts, totalCaught);
   let seed = 20261217;
   const rand = () => {
     seed = (seed * 16807) % 2147483647;
     return seed / 2147483647;
   };
-  const list: AquariumFish[] = [];
+  const previous = new Map(fishes.map((fish) => [fish.id, fish]));
+  const next: AquariumFish[] = [];
   let caughtSpecies = 0;
-  let storedTotal = 0;
-  fishSpecies.forEach((species, index) => {
-    if ((mask & (1 << index)) === 0) return;
-    caughtSpecies += 1;
-    const stored = counts[species.id] ?? 0;
-    storedTotal += stored;
-    const fallback = 1 + Math.min(3, Math.floor(totalCaught / 150));
-    const count = Math.max(1, Math.min(8, stored > 0 ? stored : fallback));
-    for (let i = 0; i < count; i += 1) {
-      const rare = species.rare;
-      list.push({
-        species,
-        x: 50 + rand() * (canvas.width - 100),
-        baseY: 60 + rand() * (canvas.height - 150),
-        amp: 8 + rand() * 14,
-        freq: 0.7 + rand() * 0.9,
-        phase: rand() * Math.PI * 2,
-        speed: (rare ? 20 : 28) + rand() * 22,
-        scale: (rare ? 0.95 : 0.8) + rand() * 0.3,
-        direction: rand() < 0.5 ? 1 : -1,
-      });
+  const seenSpecies = new Set<string>();
+  for (const entry of roster) {
+    const species = fishSpecies.find((item) => item.id === entry.speciesId);
+    if (!species) continue;
+    if (!seenSpecies.has(species.id)) { seenSpecies.add(species.id); caughtSpecies += 1; }
+    const existing = previous.get(entry.id);
+    if (existing) {
+      existing.species = species;
+      existing.name = entry.name ?? '';
+      next.push(existing);
+      continue;
     }
-  });
-  fishes = list;
-  emptyEl.hidden = list.length > 0;
-  const totalText = storedTotal > 0 ? `累计钓到 ${storedTotal} 条` : totalCaught > 0 ? `历史共钓到 ${totalCaught} 条` : '还没有钓鱼记录';
-  countEl.textContent = `图鉴 ${caughtSpecies}/${fishSpecies.length} 种 · 鱼缸 ${list.length} 条 · ${totalText}`;
+    const rare = species.rare;
+    const homeY = 62 + rand() * (canvas.height - 170);
+    next.push({
+      id: entry.id,
+      species,
+      name: entry.name ?? '',
+      x: 50 + rand() * (canvas.width - 100),
+      y: homeY,
+      homeY,
+      amp: 8 + rand() * 14,
+      freq: 0.7 + rand() * 0.9,
+      phase: rand() * Math.PI * 2,
+      speed: (rare ? 20 : 28) + rand() * 22,
+      scale: (rare ? 0.95 : 0.8) + rand() * 0.3,
+      direction: rand() < 0.5 ? 1 : -1,
+      labelUntil: 0,
+    });
+  }
+  fishes = next;
+  caughtSpeciesRef = caughtSpecies;
+  if (selectedId && !fishes.some((fish) => fish.id === selectedId)) selectedId = null;
+  if (emptyElRef) emptyElRef.hidden = fishes.length > 0;
+  updateCountText();
+  refreshRenamePanel();
+  bindControls();
   if (started) return;
   started = true;
   const ctx = canvas.getContext('2d');
@@ -274,11 +524,67 @@ export function mountAquarium(
     }
     const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
     last = now;
+    const time = now / 1000;
     if (!reduced.matches && dt > 0) {
+      const floorY = canvas.height - 36;
+      for (const food of foods) {
+        if (food.y < floorY) food.y = Math.min(floorY, food.y + food.vy * dt);
+        else food.floorTime += dt;
+      }
+      for (let i = foods.length - 1; i >= 0; i -= 1) {
+        if (foods[i].floorTime > 6) foods.splice(i, 1);
+      }
       for (const fish of fishes) {
-        fish.x += fish.speed * fish.direction * dt;
-        if (fish.x > canvas.width + 40) fish.x = -40;
-        if (fish.x < -40) fish.x = canvas.width + 40;
+        // 找最近的鱼食
+        let target: Food | null = null;
+        let best = Infinity;
+        for (const food of foods) {
+          const distance = Math.hypot(food.x - fish.x, food.y - fish.y);
+          if (distance < best) { best = distance; target = food; }
+        }
+        if (target && best < 520) {
+          const dx = target.x - fish.x;
+          const dy = target.y - fish.y;
+          const distance = Math.max(1, best);
+          const step = Math.min(distance, fish.speed * 2.4 * dt);
+          fish.x += dx / distance * step;
+          fish.y += dy / distance * step;
+          fish.direction = dx >= 0 ? 1 : -1;
+          if (distance < 18 * fish.scale) {
+            const index = foods.indexOf(target);
+            if (index >= 0) foods.splice(index, 1);
+            popups.push({ x: fish.x, y: fish.y - 22 * fish.scale, life: 1, text: '♥', color: '#e86a8a' });
+            fish.labelUntil = now + 1_500;
+            fedCount += 1;
+            updateCountText();
+          }
+        } else {
+          fish.x += fish.speed * fish.direction * dt;
+          const targetY = fish.homeY + Math.sin(time * fish.freq + fish.phase) * fish.amp;
+          fish.y += (targetY - fish.y) * Math.min(1, dt * 3);
+          // 鼠标在附近移动时，小鱼害羞地游开
+          if (pointer.inside && performance.now() - pointer.lastMoveAt < 700) {
+            const dx = fish.x - pointer.x;
+            const dy = fish.y - pointer.y;
+            const distance = Math.hypot(dx, dy);
+            if (distance > 0.01 && distance < 95) {
+              const push = ((95 - distance) / 95) * 190 * dt;
+              fish.x += dx / distance * push;
+              fish.y += dy / distance * push * 0.6;
+              if (dx > 0 && fish.direction < 0) fish.direction = 1;
+              else if (dx < 0 && fish.direction > 0) fish.direction = -1;
+            }
+          }
+          if (fish.x > canvas.width + 40) fish.x = -40;
+          if (fish.x < -40) fish.x = canvas.width + 40;
+        }
+        fish.x = Math.max(-40, Math.min(canvas.width + 40, fish.x));
+        fish.y = Math.max(42, Math.min(canvas.height - 52, fish.y));
+      }
+      for (let i = popups.length - 1; i >= 0; i -= 1) {
+        popups[i].y -= 24 * dt;
+        popups[i].life -= dt / 1.15;
+        if (popups[i].life <= 0) popups.splice(i, 1);
       }
       for (const bubble of bubbles) {
         bubble.y -= bubble.speed * dt;
@@ -288,7 +594,7 @@ export function mountAquarium(
         }
       }
     }
-    drawAquarium(ctx, canvas, now / 1000);
+    drawAquarium(ctx, canvas, time, now);
   };
   requestAnimationFrame(frame);
 }

@@ -212,11 +212,18 @@
               <canvas id="aquarium" width="960" height="300" role="img" aria-label="桌宠的鱼缸"></canvas>
               <p id="aquarium-empty" class="companion-hint" hidden>鱼缸还是空的，去摸鱼钓几条鱼回来吧～</p>
             </div>
+            <p class="companion-hint">点水里撒鱼食，鱼会游过来吃；点小鱼可以给它起名字；鼠标靠近时它们会害羞地游开。</p>
+            <div id="aquarium-rename" class="aquarium-rename" hidden>
+              <span id="aquarium-selected"></span>
+              <input type="text" id="aquarium-name" maxlength="8" placeholder="给这条鱼起个名字…" autocomplete="off" spellcheck="false">
+              <button type="button" id="aquarium-name-save" class="ghost-button">改名</button>
+            </div>
             <div class="card-head accessory-head">
               <h3 class="collection-heading">摸鱼图鉴</h3>
               <span id="fish-dex-count" class="companion-badge"></span>
             </div>
             <div id="fish-dex" class="fish-dex"></div>
+            <p class="companion-hint">夜猫鱼（22:00–05:00）和晨曦鱼（05:00–09:00）是限时稀有鱼，只在对应时段有机会钓到。</p>
           </section>
           <section aria-labelledby="diary-title" data-tab="collection">
             <h2 id="diary-title">陪伴日记</h2>
@@ -241,6 +248,16 @@
               <span id="title-wall-count" class="companion-badge"></span>
             </div>
             <div id="title-wall" class="title-wall"></div>
+          </section>
+          <section aria-labelledby="archive-title" data-tab="collection">
+            <h2 id="archive-title">陪伴档案</h2>
+            <p class="settings-lead">把日记、时间线、徽章与解锁日期、图鉴与鱼缸、待办、纪念日、投喂记忆和心情导出为一个 JSON 备份；换电脑或重装后可导入恢复。</p>
+            <div class="archive-actions">
+              <button type="button" id="archive-export" class="ghost-button">导出档案</button>
+              <button type="button" id="archive-import" class="ghost-button">导入档案</button>
+              <input type="file" id="archive-file" accept=".json,application/json" hidden>
+            </div>
+            <p id="archive-status" class="companion-hint" role="status"></p>
           </section>
 
           <!-- ============ 周报 ============ -->

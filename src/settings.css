@@ -792,3 +792,40 @@ section h2 {
 #accessory-title {
   margin-top: 0;
 }
+
+/* ---- 鱼缸互动与陪伴档案 ---- */
+.aquarium-rename {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 0 6px;
+  padding: 7px 9px;
+  border: 1px solid #d7ebf2;
+  border-radius: 10px;
+  background: #f4fbfd;
+  font-size: 12px;
+}
+.aquarium-rename[hidden] { display: none; }
+.aquarium-rename span { color: #23606e; font-weight: 650; }
+.aquarium-rename input {
+  flex: 1;
+  min-width: 90px;
+  padding: 5px 8px;
+  border: 1px solid #cfe3ea;
+  border-radius: 8px;
+  background: #fffdfa;
+  font: inherit;
+  font-size: 12px;
+}
+.aquarium-wrap .companion-hint { margin-top: 6px; }
+
+.archive-actions {
+  display: flex;
+  gap: 8px;
+  padding: 8px 0 4px;
+}
+
+.card-head h2,
+.card-head h3 { flex: none; white-space: nowrap; }
+.card-head .companion-badge { min-width: 0; line-height: 1.45; text-align: right; }

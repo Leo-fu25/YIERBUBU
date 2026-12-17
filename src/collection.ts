@@ -13,7 +13,7 @@ export const badgeDefs: Record<BadgeId, StageToast> = {
   firstFocus: { icon: '🍅', name: '专注入门', desc: '累计完成 3 个番茄钟' },
   focus10: { icon: '🎯', name: '专注达人', desc: '累计完成 25 个番茄钟' },
   firstRare: { icon: '🌟', name: '稀有鱼猎人', desc: '累计钓到 5 条稀有鱼' },
-  fishDex: { icon: '🐟', name: '鱼类图鉴', desc: '集齐 4 种鱼且每种至少 2 条' },
+  fishDex: { icon: '🐟', name: '鱼类图鉴', desc: '集齐全部鱼类且每种至少 2 条' },
   combo100: { icon: '⚡', name: '手速传说', desc: '达成 150 连击' },
   streak7: { icon: '📅', name: '半月之约', desc: '连续陪伴 14 天' },
   level5: { icon: '💞', name: '形影不离', desc: '亲密度达到 100' },
@@ -55,14 +55,32 @@ export interface FishSpecies {
   name: string;
   weight: number;
   rare: boolean;
+  /** 限定时段出现的小时区间 [start, end)，支持跨午夜（如 [22, 5]）。不填表示全天可用。 */
+  hours?: readonly [number, number];
 }
 
+/** 列表尾部追加限时鱼种，保持前 4 种的位序不变以兼容旧图鉴掩码。 */
 export const fishSpecies: readonly FishSpecies[] = [
   { id: 'small', name: '小鱼', weight: 70, rare: false },
   { id: 'goldfish', name: '金鱼', weight: 15, rare: true },
   { id: 'koi', name: '锦鲤', weight: 10, rare: true },
   { id: 'puffer', name: '河豚', weight: 5, rare: true },
+  { id: 'night', name: '夜猫鱼', weight: 7, rare: true, hours: [22, 5] },
+  { id: 'dawn', name: '晨曦鱼', weight: 7, rare: true, hours: [5, 9] },
 ];
+
+/** 某种鱼在当前时刻是否会出现。 */
+export function fishAvailableAt(species: FishSpecies, hour: number): boolean {
+  if (!species.hours) return true;
+  const [start, end] = species.hours;
+  return start <= end ? hour >= start && hour < end : hour >= start || hour < end;
+}
+
+export function fishScheduleHint(species: FishSpecies): string | null {
+  if (!species.hours) return null;
+  const [start, end] = species.hours;
+  return `${String(start).padStart(2, '0')}:00–${String(end).padStart(2, '0')}:00 出现`;
+}
 
 export function fishDexMask(): number {
   try {

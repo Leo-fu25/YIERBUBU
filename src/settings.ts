@@ -14,7 +14,7 @@ import {
 } from './desktopApi';
 import { accessories, DAILY_INTIMACY_CAP, levelFor, unlockedLevel } from './levels';
 import { moodMeter } from './mood';
-import { badgeDefs, badgeOrder, fishSpecies, readBadgeDates, readUnlockedBadges } from './collection';
+import { badgeDefs, badgeOrder, fishScheduleHint, fishSpecies, readBadgeDates, readUnlockedBadges } from './collection';
 import { mountAquarium } from './aquarium';
 import { diaryStorageKey, timelineStorageKey, type DiaryEntry, type TimelineEvent } from './journal';
 import { defaultTheme } from './themeDefaults';
@@ -642,7 +642,11 @@ function renderFishDex(): void {
     if (caught) unlocked += 1;
     const chip = document.createElement('div');
     chip.className = `fish-chip${caught ? ' caught' : ''}`;
-    chip.textContent = caught ? `🐟 ${species.name}` : '❓ 未解锁';
+    const schedule = fishScheduleHint(species);
+    if (caught) chip.textContent = `🐟 ${species.name}`;
+    else if (schedule) chip.textContent = `⏳ ${species.name}`;
+    else chip.textContent = '❓ 未解锁';
+    if (schedule) chip.title = `${species.name}：${schedule}`;
     list.append(chip);
   });
   count.textContent = `图鉴 ${unlocked}/${fishSpecies.length}`;
@@ -726,6 +730,85 @@ function renderAnnivList(): void {
     });
     row.append(text, remove);
     list.append(row);
+  });
+}
+
+function setupArchiveControls(): void {
+  const exportButton = document.querySelector<HTMLButtonElement>('#archive-export')!;
+  const importButton = document.querySelector<HTMLButtonElement>('#archive-import')!;
+  const fileInput = document.querySelector<HTMLInputElement>('#archive-file')!;
+  const statusEl = document.querySelector<HTMLParagraphElement>('#archive-status')!;
+  try {
+    const notice = sessionStorage.getItem('yierbubu.archiveNotice');
+    if (notice) {
+      sessionStorage.removeItem('yierbubu.archiveNotice');
+      statusEl.textContent = notice;
+    }
+  } catch { /* ignore */ }
+  const showStatus = (message: string) => { statusEl.textContent = message; };
+
+  exportButton.addEventListener('click', async () => {
+    const data: Record<string, string> = {};
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const key = localStorage.key(i);
+      if (!key?.startsWith('yierbubu.')) continue;
+      const value = localStorage.getItem(key);
+      if (value !== null) data[key] = value;
+    }
+    const now = new Date();
+    const pad = (value: number) => String(value).padStart(2, '0');
+    const payload = {
+      app: 'YIERBUBU',
+      type: 'companion-archive',
+      version: 1,
+      exportedAt: now.toISOString(),
+      localStorage: data,
+    };
+    const filename = `yierbubu-archive-${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}.json`;
+    try {
+      if (tauri) {
+        const path = await tauri.core.invoke<string>('export_archive', {
+          filename,
+          content: JSON.stringify(payload, null, 2),
+        });
+        showStatus(`已导出到：${path}`);
+      } else {
+        const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }));
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = filename;
+        link.click();
+        URL.revokeObjectURL(url);
+        showStatus(`已导出 ${Object.keys(data).length} 项数据`);
+      }
+    } catch (error) {
+      showStatus(`导出失败：${error instanceof Error ? error.message : String(error)}`);
+    }
+  });
+
+  importButton.addEventListener('click', () => fileInput.click());
+  fileInput.addEventListener('change', async () => {
+    const file = fileInput.files?.[0];
+    fileInput.value = '';
+    if (!file) return;
+    try {
+      const parsed = JSON.parse(await file.text()) as { type?: string; localStorage?: Record<string, unknown> };
+      if (parsed?.type !== 'companion-archive' || !parsed.localStorage || typeof parsed.localStorage !== 'object') {
+        throw new Error('这不是有效的陪伴档案文件');
+      }
+      let restored = 0;
+      for (const [key, value] of Object.entries(parsed.localStorage)) {
+        if (!key.startsWith('yierbubu.') || typeof value !== 'string') continue;
+        localStorage.setItem(key, value);
+        restored += 1;
+      }
+      const notice = `已导入 ${restored} 项数据。请退出并重新打开桌宠，让回忆完全加载。`;
+      try { sessionStorage.setItem('yierbubu.archiveNotice', notice); } catch { /* ignore */ }
+      showStatus(notice);
+      location.reload();
+    } catch (error) {
+      showStatus(`导入失败：${error instanceof Error ? error.message : String(error)}`);
+    }
   });
 }
 
@@ -1074,4 +1157,5 @@ window.addEventListener('hashchange', () => activateTab(location.hash.slice(1) |
 activateTab(location.hash.slice(1) || 'companion', false);
 
 setupTodoControls();
+setupArchiveControls();
 void loadSettings();
