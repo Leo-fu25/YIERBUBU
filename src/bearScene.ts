@@ -26,7 +26,7 @@ export const colors = {
 };
 export type Character = keyof typeof colors;
 
-export type AccessoryKind = 'none' | 'hat' | 'scarf' | 'badge' | 'halo';
+export type AccessoryKind = 'none' | 'hat' | 'scarf' | 'badge' | 'halo' | 'santa' | 'redScarf';
 
 export type EmotionKind = 'normal' | 'happy' | 'excited' | 'lonely' | 'grumpy';
 
@@ -40,7 +40,8 @@ export function applyEmotion(value: string): void {
 let accessory: AccessoryKind = 'none';
 
 export function applyAccessory(kind: string): void {
-  accessory = kind === 'hat' || kind === 'scarf' || kind === 'badge' || kind === 'halo' ? kind : 'none';
+  accessory = kind === 'hat' || kind === 'scarf' || kind === 'badge' || kind === 'halo'
+    || kind === 'santa' || kind === 'redScarf' ? kind : 'none';
 }
 
 function drawAccessory(ctx: CanvasRenderingContext2D): void {
@@ -127,7 +128,71 @@ function drawAccessory(ctx: CanvasRenderingContext2D): void {
     ctx.ellipse(120, 6, 40, 11, 0, 0, Math.PI * 2);
     ctx.stroke();
     ctx.restore();
-  
+  } else if (accessory === 'santa') {
+    // 圣诞季限定：红色圣诞帽 + 白色绒边和绒球。
+    ctx.beginPath();
+    ctx.moveTo(88, 31);
+    ctx.quadraticCurveTo(100, -2, 146, 3);
+    ctx.quadraticCurveTo(128, 12, 153, 30);
+    ctx.closePath();
+    ctx.fillStyle = '#d94646';
+    ctx.fill();
+    ctx.stroke();
+    // 帽子上的白色高光条
+    ctx.beginPath();
+    ctx.moveTo(104, 14);
+    ctx.quadraticCurveTo(118, 4, 134, 7);
+    ctx.strokeStyle = 'rgba(255, 255, 255, .35)';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 2.6;
+    // 白色帽檐
+    ctx.beginPath();
+    ctx.ellipse(120, 31, 35, 8, 0, 0, Math.PI * 2);
+    ctx.fillStyle = '#fffaf2';
+    ctx.fill();
+    ctx.stroke();
+    // 绒球
+    ctx.beginPath();
+    ctx.arc(148, 3, 8, 0, Math.PI * 2);
+    ctx.fillStyle = '#fffaf2';
+    ctx.fill();
+    ctx.stroke();
+  } else if (accessory === 'redScarf') {
+    // 春节限定：红围巾 + 流苏和金色小点。
+    ctx.beginPath();
+    ctx.roundRect(88, 141, 64, 16, 8);
+    ctx.fillStyle = '#d9363e';
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.roundRect(126, 152, 16, 36, 5);
+    ctx.fillStyle = '#c92d36';
+    ctx.fill();
+    ctx.stroke();
+    // 流苏
+    ctx.strokeStyle = '#d9363e';
+    ctx.lineWidth = 2.2;
+    for (const offset of [129, 134, 139]) {
+      ctx.beginPath();
+      ctx.moveTo(offset, 187);
+      ctx.lineTo(offset, 194);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 2.6;
+    // 金色花纹
+    ctx.fillStyle = '#f5c542';
+    for (const [sx, sy] of [[132, 161], [136, 171], [132, 180]] as const) {
+      ctx.beginPath();
+      ctx.arc(sx, sy, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.beginPath();
+    ctx.ellipse(120, 149, 7, 4, 0, 0, Math.PI * 2);
+    ctx.fillStyle = '#f5c542';
+    ctx.fill();
   }
 
   ctx.restore();

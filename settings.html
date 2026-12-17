@@ -14,6 +14,7 @@
       <nav class="settings-tabs" role="tablist" aria-label="设置分类">
         <button type="button" role="tab" data-tab="appearance" aria-selected="true">外观</button>
         <button type="button" role="tab" data-tab="companion" aria-selected="false">陪伴</button>
+        <button type="button" role="tab" data-tab="collection" aria-selected="false">回忆</button>
         <button type="button" role="tab" data-tab="interaction" aria-selected="false">交互</button>
         <button type="button" role="tab" data-tab="window" aria-selected="false">窗口</button>
         <button type="button" role="tab" data-tab="weekly" aria-selected="false">周报</button>
@@ -104,6 +105,7 @@
               <span id="accessory-level" class="companion-badge"></span>
             </div>
             <div id="accessory-list" class="accessory-list"></div>
+            <p class="companion-hint">节日期间桌宠会自动换上应景装扮（圣诞帽、春节红围巾），节后恢复你选的配饰。</p>
             <div class="card-head accessory-head">
               <h2>今日待办（最多 5 条）</h2>
             </div>
@@ -157,6 +159,31 @@
               <span id="game-mode-active" hidden>已开启</span>
             </div>
             <p id="game-mode-status" role="status"></p>
+          </section>
+          <section aria-labelledby="collection-title" data-tab="collection">
+            <h2 id="collection-title">回忆</h2>
+            <div class="card-head accessory-head">
+              <h3 class="collection-heading">鱼缸</h3>
+              <span id="aquarium-count" class="companion-badge"></span>
+            </div>
+            <div class="aquarium-wrap">
+              <canvas id="aquarium" width="960" height="300" role="img" aria-label="桌宠的鱼缸"></canvas>
+              <p id="aquarium-empty" class="companion-hint" hidden>鱼缸还是空的，去摸鱼钓几条鱼回来吧～</p>
+            </div>
+            <h3 class="collection-heading">陪伴日记</h3>
+            <div id="diary-list" class="diary-list"></div>
+            <h3 class="collection-heading">记忆时间线</h3>
+            <ol id="timeline-list" class="timeline-list"></ol>
+            <div class="card-head accessory-head">
+              <h3 class="collection-heading">成就徽章墙</h3>
+              <span id="badge-wall-count" class="companion-badge"></span>
+            </div>
+            <div id="badge-wall" class="badge-wall"></div>
+            <div class="card-head accessory-head">
+              <h3 class="collection-heading">称号收藏</h3>
+              <span id="title-wall-count" class="companion-badge"></span>
+            </div>
+            <div id="title-wall" class="title-wall"></div>
           </section>
           <section aria-labelledby="interaction-title" data-tab="interaction">
             <h2 id="interaction-title">交互</h2>

@@ -606,3 +606,66 @@ h1 {
   .badge-toast { transition: opacity 140ms linear; transform: none; }
   .badge-toast.show { transform: none; }
 }
+
+/* 季节/节日氛围粒子：纯展示、不拦截鼠标，位于舞台内容之上、气泡之下。 */
+.ambience-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.ambience-particle {
+  position: absolute;
+  left: var(--x);
+  top: -8%;
+  font-size: var(--size);
+  line-height: 1;
+  opacity: .85;
+  user-select: none;
+  animation: ambience-fall var(--dur) linear var(--delay) infinite;
+  will-change: transform, opacity;
+}
+
+.ambience-snow { color: #d6ebff; text-shadow: 0 0 4px rgb(130 185 240 / 75%); }
+.ambience-petal { filter: drop-shadow(0 1px 1px rgb(220 140 160 / 35%)); }
+.ambience-leaf { filter: drop-shadow(0 1px 1px rgb(170 110 40 / 35%)); }
+.ambience-festival { filter: drop-shadow(0 1px 2px rgb(190 60 40 / 30%)); }
+
+.ambience-firefly {
+  top: var(--y);
+  color: #fff3a6;
+  text-shadow: 0 0 6px #ffd84d, 0 0 12px #ffb300;
+  animation-name: ambience-firefly;
+}
+
+@keyframes ambience-fall {
+  0% { opacity: 0; transform: translate3d(0, -10px, 0) rotate(0deg); }
+  10% { opacity: .9; }
+  85% { opacity: .8; }
+  100% { opacity: 0; transform: translate3d(var(--drift), 102cqw, 0) rotate(var(--spin)); }
+}
+
+@keyframes ambience-firefly {
+  0%, 100% { opacity: .15; transform: translate3d(0, 0, 0) scale(.8); }
+  30% { opacity: .95; transform: translate3d(26px, -18px, 0) scale(1.1); }
+  60% { opacity: .4; transform: translate3d(-18px, -30px, 0) scale(.9); }
+  80% { opacity: .9; transform: translate3d(10px, 8px, 0) scale(1); }
+}
+
+/* 拖拽抛飞：整块画布快速转一圈，表现被甩出去转晕。 */
+#bear-scene.fling-spin {
+  animation: fling-spin 820ms cubic-bezier(.32, .08, .3, 1);
+}
+
+@keyframes fling-spin {
+  0% { transform: rotate(0deg) scale(1); }
+  55% { transform: rotate(240deg) scale(.94); }
+  100% { transform: rotate(360deg) scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ambience-particle { display: none; }
+  #bear-scene.fling-spin { animation: none; }
+}

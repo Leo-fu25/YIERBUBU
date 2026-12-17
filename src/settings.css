@@ -674,3 +674,101 @@ section h2 {
 .todo-text { flex: 1; min-width: 0; color: #5f453b; overflow-wrap: anywhere; }
 .todo-text.done { color: #a08a7f; text-decoration: line-through; }
 .todo-remove { border: 0; background: none; color: #c08370; font-size: 12px; cursor: pointer; }
+
+/* ---- 回忆页：鱼缸 / 陪伴日记 / 记忆时间线 / 徽章墙 / 称号收藏 ---- */
+.collection-heading {
+  margin: 16px 0 6px;
+  color: #6b4a3d;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.card-head.accessory-head .collection-heading {
+  margin: 14px 0 6px;
+}
+
+.aquarium-wrap {
+  position: relative;
+  padding: 2px 0 6px;
+}
+
+#aquarium {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 5;
+  border: 2px solid #bfe0ec;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #dff5fc, #88cbe0);
+  box-shadow: inset 0 2px 8px rgb(255 255 255 / 35%);
+}
+
+.aquarium-wrap .companion-hint[hidden] { display: none; }
+
+.diary-list { display: grid; gap: 8px; padding: 2px 0 4px; }
+.diary-item {
+  padding: 9px 12px;
+  border: 1px solid #f0e4dd;
+  border-radius: 11px;
+  background: #fffdfa;
+}
+.diary-item.today {
+  border-color: #e8b4c4;
+  background: linear-gradient(135deg, #fffdfa, #fff5f8);
+}
+.diary-date { display: block; margin-bottom: 3px; color: #b04a63; font-size: 11px; font-weight: 650; }
+.diary-text { margin: 0; color: #5f453b; font-size: 13px; line-height: 1.65; }
+
+.timeline-list { display: grid; gap: 6px; margin: 0; padding: 2px 0 4px; list-style: none; }
+.timeline-item {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  padding: 6px 10px;
+  border-left: 2px solid #f0d6c8;
+  border-radius: 0 9px 9px 0;
+  background: #fffdfa;
+  font-size: 12.5px;
+}
+.timeline-icon { flex: none; }
+.timeline-text { flex: 1; min-width: 0; color: #5f453b; }
+.timeline-date { flex: none; color: #a08a7f; font-size: 11px; }
+
+.badge-wall, .title-wall {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding: 2px 0 6px;
+}
+.badge-tile, .title-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 9px 10px;
+  border: 1px dashed #e2d3ca;
+  border-radius: 11px;
+  background: #fbf6f2;
+  color: #a08a7f;
+  font-size: 12px;
+}
+.badge-tile.unlocked {
+  border-style: solid;
+  border-color: #e6bd6f;
+  background: linear-gradient(135deg, #fffaf0, #fff1d6);
+  color: #6b4410;
+}
+.badge-tile-icon { font-size: 18px; line-height: 1.1; filter: grayscale(1); opacity: .55; }
+.badge-tile.unlocked .badge-tile-icon { filter: none; opacity: 1; }
+.badge-tile strong { font-size: 13px; font-weight: 750; }
+.badge-tile-desc { font-size: 11px; line-height: 1.4; opacity: .85; }
+.badge-tile-meta { margin-top: 2px; font-size: 10.5px; font-weight: 650; }
+.badge-tile.unlocked .badge-tile-meta { color: #a06a12; }
+
+.title-tile { flex-direction: row; align-items: center; justify-content: space-between; gap: 6px; padding: 7px 10px; }
+.title-tile.unlocked { border-style: solid; border-color: #e8c3a0; background: #fff6e8; color: #7a4a20; }
+.title-tile-badge { font-size: 12px; font-weight: 650; }
+.title-tile-meta { font-size: 10.5px; text-align: right; }
+
+@media (max-width: 420px) {
+  .badge-wall, .title-wall { grid-template-columns: 1fr; }
+}

@@ -15,6 +15,9 @@ import {
 } from './desktopApi';
 import { accessories, DAILY_INTIMACY_CAP, levelFor, unlockedLevel } from './levels';
 import { moodMeter } from './mood';
+import { badgeDefs, badgeOrder, fishSpecies, readBadgeDates, readUnlockedBadges } from './collection';
+import { mountAquarium } from './aquarium';
+import { diaryStorageKey, timelineStorageKey, type DiaryEntry, type TimelineEvent } from './journal';
 import { defaultTheme } from './themeDefaults';
 import { changelog, currentVersion } from './changelog';
 import { localDayNumber } from './speech';
@@ -245,6 +248,7 @@ async function loadSettings(): Promise<void> {
     renderWeekly(profile, stats);
     renderFocusStats(stats);
     renderFishDex();
+    renderCollection(profile, stats);
     displayAutostart(autostart, autostartGameModeEnabled);
     displayMacosInput(macosInput);
     gameMode.hidden = gameModeEnabled === undefined;
@@ -612,12 +616,6 @@ changelogEl.innerHTML = changelog.map((release) => `
 
 interface TodoItem { text: string; doneDay: number | null }
 interface AnniversaryItem { name: string; date: string }
-const fishDexSpecies = [
-  { id: 'small', name: '小鱼' },
-  { id: 'goldfish', name: '金鱼' },
-  { id: 'koi', name: '锦鲤' },
-  { id: 'puffer', name: '河豚' },
-];
 
 function readJson<T>(key: string, fallback: T): T {
   try {
@@ -638,7 +636,7 @@ function renderFishDex(): void {
   const mask = Number(localStorage.getItem('yierbubu.fishDex') ?? 0) || 0;
   let unlocked = 0;
   list.replaceChildren();
-  fishDexSpecies.forEach((species, index) => {
+  fishSpecies.forEach((species, index) => {
     const caught = (mask & (1 << index)) !== 0;
     if (caught) unlocked += 1;
     const chip = document.createElement('div');
@@ -646,7 +644,7 @@ function renderFishDex(): void {
     chip.textContent = caught ? `🐟 ${species.name}` : '❓ 未解锁';
     list.append(chip);
   });
-  count.textContent = `图鉴 ${unlocked}/${fishDexSpecies.length}`;
+  count.textContent = `图鉴 ${unlocked}/${fishSpecies.length}`;
 }
 
 function renderTodoList(): void {
@@ -844,6 +842,177 @@ function renderCompanion(profile?: PetProfile, stats?: PetStats): void {
       <div><span>摸鱼</span><strong>${formatDuration(today.fishingMs)}</strong></div>
     </div>
     <div class="companion-title-row"><span class="title-badge">🏅 ${current}</span><span class="title-next">${nextHint}</span></div>`;
+}
+
+function formatDayDate(day: number): string {
+  const date = new Date(day * 86_400_000);
+  const weekdays = ['日', '一', '二', '三', '四', '五', '六'];
+  return `${date.getUTCMonth() + 1}月${date.getUTCDate()}日 · 周${weekdays[date.getUTCDay()]}`;
+}
+
+function describeDayCounters(c: PetStats['today']): string {
+  const parts: string[] = [];
+  if (c.keys > 0) parts.push(`敲了 ${c.keys} 下键盘`);
+  if (c.headRubs > 0) parts.push(`被摸头 ${c.headRubs} 次`);
+  if (c.feeds > 0) parts.push(`投喂 ${c.feeds} 次`);
+  if (c.fishingMs >= 60_000) parts.push(`摸鱼 ${Math.round(c.fishingMs / 60_000)} 分钟`);
+  else if (c.fishingMs > 0) parts.push('摸了会儿鱼');
+  if (c.fishCaught > 0) parts.push(`钓到 ${c.fishCaught} 条鱼`);
+  if ((c.focusSessions ?? 0) > 0) parts.push(`完成 ${c.focusSessions} 轮专注`);
+  return parts.length > 0 ? `今天${parts.join('，')}。` : '';
+}
+
+function renderCollection(profile?: PetProfile, stats?: PetStats): void {
+  const todayDay = localDayNumber();
+  // 鱼缸
+  const aquariumCanvas = document.querySelector<HTMLCanvasElement>('#aquarium');
+  const aquariumCount = document.querySelector<HTMLSpanElement>('#aquarium-count');
+  const aquariumEmpty = document.querySelector<HTMLParagraphElement>('#aquarium-empty');
+  if (aquariumCanvas && aquariumCount && aquariumEmpty) {
+    mountAquarium(aquariumCanvas, aquariumCount, aquariumEmpty, stats?.total.fishCaught ?? 0);
+  }
+
+  // 陪伴日记：优先用桌宠写入的文本，没有的日期用统计历史补齐
+  const diaryEl = document.querySelector<HTMLDivElement>('#diary-list');
+  if (diaryEl) {
+    const stored = readJson<unknown>(diaryStorageKey, []);
+    const texts = new Map<number, string>();
+    if (Array.isArray(stored)) {
+      for (const entry of stored as DiaryEntry[]) {
+        if (entry && typeof entry.day === 'number' && typeof entry.text === 'string') texts.set(entry.day, entry.text);
+      }
+    }
+    if (stats) {
+      const addFromCounters = (day: number, counters: PetStats['today']) => {
+        if (texts.has(day)) return;
+        const text = describeDayCounters(counters);
+        if (text) texts.set(day, text);
+      };
+      for (const item of stats.history ?? []) {
+        if (item && item.day > 0) addFromCounters(item.day, item.counters);
+      }
+      if (stats.day !== null) addFromCounters(stats.day, stats.today);
+    }
+    const entries = [...texts.entries()].sort((a, b) => b[0] - a[0]).slice(0, 14);
+    diaryEl.replaceChildren();
+    if (entries.length === 0) {
+      const empty = document.createElement('p');
+      empty.className = 'companion-hint';
+      empty.textContent = '还没有日记，和桌宠互动后这里会自动记下每一天。';
+      diaryEl.append(empty);
+    } else {
+      for (const [day, text] of entries) {
+        const card = document.createElement('div');
+        card.className = `diary-item${day === todayDay ? ' today' : ''}`;
+        const date = document.createElement('span');
+        date.className = 'diary-date';
+        date.textContent = day === todayDay ? `今天 · ${formatDayDate(day)}` : formatDayDate(day);
+        const body = document.createElement('p');
+        body.className = 'diary-text';
+        body.textContent = text;
+        card.append(date, body);
+        diaryEl.append(card);
+      }
+    }
+  }
+
+  // 记忆时间线
+  const timelineEl = document.querySelector<HTMLOListElement>('#timeline-list');
+  if (timelineEl) {
+    const stored = readJson<unknown>(timelineStorageKey, []);
+    const events: TimelineEvent[] = Array.isArray(stored)
+      ? (stored as TimelineEvent[]).filter((event) => event && typeof event.day === 'number' && typeof event.text === 'string')
+      : [];
+    const all = [...events];
+    if (profile?.firstSeenDay != null && !all.some((event) => event.text.includes('初次见面'))) {
+      all.push({ day: profile.firstSeenDay, icon: '🌱', text: '初次见面，我们认识啦' });
+    }
+    all.sort((a, b) => b.day - a.day);
+    timelineEl.replaceChildren();
+    if (all.length === 0) {
+      const empty = document.createElement('p');
+      empty.className = 'companion-hint';
+      empty.textContent = '还没有里程碑，升级、解锁成就或完成愿望时会记在这里。';
+      timelineEl.append(empty);
+    } else {
+      for (const event of all.slice(0, 16)) {
+        const item = document.createElement('li');
+        item.className = 'timeline-item';
+        const icon = document.createElement('span');
+        icon.className = 'timeline-icon';
+        icon.textContent = event.icon;
+        const text = document.createElement('span');
+        text.className = 'timeline-text';
+        text.textContent = event.text;
+        const date = document.createElement('span');
+        date.className = 'timeline-date';
+        date.textContent = formatDayDate(event.day).split(' · ')[0];
+        item.append(icon, text, date);
+        timelineEl.append(item);
+      }
+    }
+  }
+
+  // 成就徽章墙
+  const badgeWall = document.querySelector<HTMLDivElement>('#badge-wall');
+  const badgeCount = document.querySelector<HTMLSpanElement>('#badge-wall-count');
+  if (badgeWall) {
+    const unlocked = new Set(readUnlockedBadges());
+    const dates = readBadgeDates();
+    if (badgeCount) badgeCount.textContent = `已解锁 ${unlocked.size}/${badgeOrder.length}`;
+    badgeWall.replaceChildren();
+    for (const id of badgeOrder) {
+      const def = badgeDefs[id];
+      const open = unlocked.has(id);
+      const tile = document.createElement('div');
+      tile.className = `badge-tile${open ? ' unlocked' : ''}`;
+      tile.dataset.badge = id;
+      const icon = document.createElement('span');
+      icon.className = 'badge-tile-icon';
+      icon.textContent = def.icon;
+      const name = document.createElement('strong');
+      name.textContent = def.name;
+      const desc = document.createElement('span');
+      desc.className = 'badge-tile-desc';
+      desc.textContent = def.desc;
+      const meta = document.createElement('span');
+      meta.className = 'badge-tile-meta';
+      const date = dates[id];
+      meta.textContent = open ? (date != null ? `${formatDayDate(date).split(' · ')[0]} 解锁` : '已解锁') : '未解锁';
+      tile.append(icon, name, desc, meta);
+      badgeWall.append(tile);
+    }
+  }
+
+  // 称号收藏
+  const titleWall = document.querySelector<HTMLDivElement>('#title-wall');
+  const titleCount = document.querySelector<HTMLSpanElement>('#title-wall-count');
+  if (titleWall) {
+    const total = stats?.total ?? stats?.today
+      ?? { keys: 0, headRubs: 0, cheekPinches: 0, boops: 0, feeds: 0, fishingSessions: 0, fishingMs: 0, fishCaught: 0, focusSessions: 0 };
+    const intimacy = Math.max(0, Math.min(100, profile?.intimacy ?? 0));
+    const valueOf = (r: TitleRule) => r.kind === 'keys' ? total.keys
+      : r.kind === 'headRubs' ? total.headRubs
+      : r.kind === 'feeds' ? total.feeds
+      : r.kind === 'fishingMs' ? Math.round(total.fishingMs / 1000)
+      : intimacy;
+    const got = titleRules.filter((rule) => valueOf(rule) >= rule.target).length;
+    if (titleCount) titleCount.textContent = `已获得 ${got}/${titleRules.length}`;
+    titleWall.replaceChildren();
+    for (const rule of titleRules) {
+      const open = valueOf(rule) >= rule.target;
+      const tile = document.createElement('div');
+      tile.className = `title-tile${open ? ' unlocked' : ''}`;
+      const badge = document.createElement('span');
+      badge.className = 'title-tile-badge';
+      badge.textContent = `🏅 ${rule.name}`;
+      const meta = document.createElement('span');
+      meta.className = 'title-tile-meta';
+      meta.textContent = open ? '已获得' : `${rule.action} ${rule.format(rule.target)}`;
+      tile.append(badge, meta);
+      titleWall.append(tile);
+    }
+  }
 }
 
 const focusMinutesSelect = document.querySelector<HTMLSelectElement>('#focus-minutes')!;
