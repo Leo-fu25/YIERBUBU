@@ -360,6 +360,8 @@ function preferenceFor(input: EventTarget | null): PreferenceChange | undefined 
       return { kind: 'fishSound', value: input.checked };
     case 'fishAuto':
       return { kind: 'fishAuto', value: input.checked };
+    case 'seasonalAmbience':
+      return { kind: 'seasonalAmbience', value: input.checked };
     case 'tone':
       return { kind: 'tone', value: input.value };
   }
@@ -775,21 +777,21 @@ function formatDuration(ms: number): string {
 
 interface TitleRule { name: string; kind: 'keys' | 'headRubs' | 'feeds' | 'fishingMs' | 'intimacy'; target: number; action: string; format: (n: number) => string; }
 const titleRules: TitleRule[] = [
-  { name: '第一杯奶茶', kind: 'feeds', target: 1, action: '投喂', format: (n) => `${n} 次` },
-  { name: '摸头学徒', kind: 'headRubs', target: 10, action: '摸头', format: (n) => `${n} 次` },
-  { name: '键盘新手', kind: 'keys', target: 100, action: '敲键', format: (n) => `${n} 次` },
-  { name: '摸鱼新手', kind: 'fishingMs', target: 60, action: '摸鱼', format: (n) => formatDuration(n * 1000) },
-  { name: '亲近', kind: 'intimacy', target: 40, action: '提升亲密度', format: (n) => `${n} 点` },
-  { name: '头号粉丝', kind: 'headRubs', target: 100, action: '摸头', format: (n) => `${n} 次` },
-  { name: '投喂小能手', kind: 'feeds', target: 10, action: '投喂', format: (n) => `${n} 次` },
-  { name: '摸鱼熟练工', kind: 'fishingMs', target: 600, action: '摸鱼', format: (n) => formatDuration(n * 1000) },
-  { name: '键帽常客', kind: 'keys', target: 1000, action: '敲键', format: (n) => `${n} 次` },
-  { name: '要好', kind: 'intimacy', target: 60, action: '提升亲密度', format: (n) => `${n} 点` },
-  { name: '投喂达人', kind: 'feeds', target: 30, action: '投喂', format: (n) => `${n} 次` },
-  { name: '摸头大师', kind: 'headRubs', target: 500, action: '摸头', format: (n) => `${n} 次` },
-  { name: '摸鱼王', kind: 'fishingMs', target: 3600, action: '摸鱼', format: (n) => formatDuration(n * 1000) },
-  { name: '卷王', kind: 'keys', target: 10_000, action: '敲键', format: (n) => `${n} 次` },
-  { name: '形影不离', kind: 'intimacy', target: 80, action: '提升亲密度', format: (n) => `${n} 点` },
+  { name: '奶茶初体验', kind: 'feeds', target: 5, action: '投喂', format: (n) => `${n} 次` },
+  { name: '摸头学徒', kind: 'headRubs', target: 25, action: '摸头', format: (n) => `${n} 次` },
+  { name: '键盘新手', kind: 'keys', target: 500, action: '敲键', format: (n) => `${n} 次` },
+  { name: '摸鱼新手', kind: 'fishingMs', target: 180, action: '摸鱼', format: (n) => formatDuration(n * 1000) },
+  { name: '亲近', kind: 'intimacy', target: 50, action: '提升亲密度', format: (n) => `${n} 点` },
+  { name: '头号粉丝', kind: 'headRubs', target: 250, action: '摸头', format: (n) => `${n} 次` },
+  { name: '投喂小能手', kind: 'feeds', target: 25, action: '投喂', format: (n) => `${n} 次` },
+  { name: '摸鱼熟练工', kind: 'fishingMs', target: 1200, action: '摸鱼', format: (n) => formatDuration(n * 1000) },
+  { name: '键帽常客', kind: 'keys', target: 3000, action: '敲键', format: (n) => `${n} 次` },
+  { name: '要好', kind: 'intimacy', target: 75, action: '提升亲密度', format: (n) => `${n} 点` },
+  { name: '投喂达人', kind: 'feeds', target: 60, action: '投喂', format: (n) => `${n} 次` },
+  { name: '摸头大师', kind: 'headRubs', target: 1000, action: '摸头', format: (n) => `${n} 次` },
+  { name: '摸鱼王', kind: 'fishingMs', target: 7200, action: '摸鱼', format: (n) => formatDuration(n * 1000) },
+  { name: '卷王', kind: 'keys', target: 30_000, action: '敲键', format: (n) => `${n} 次` },
+  { name: '形影不离', kind: 'intimacy', target: 100, action: '提升亲密度', format: (n) => `${n} 点` },
 ];
 
 function renderCompanion(profile?: PetProfile, stats?: PetStats): void {
@@ -1040,7 +1042,7 @@ const tabPanels = Array.from(document.querySelectorAll<HTMLElement>('section[dat
 const tabIds = new Set(tabButtons.map((button) => button.dataset.tab ?? ''));
 
 function activateTab(tab: string, updateHash = true): void {
-  const target = tabIds.has(tab) ? tab : 'appearance';
+  const target = tabIds.has(tab) ? tab : 'companion';
   for (const button of tabButtons) {
     const active = button.dataset.tab === target;
     button.setAttribute('aria-selected', String(active));
@@ -1069,8 +1071,8 @@ for (const button of tabButtons) {
     next.focus();
   });
 }
-window.addEventListener('hashchange', () => activateTab(location.hash.slice(1) || 'appearance', false));
-activateTab(location.hash.slice(1) || 'appearance', false);
+window.addEventListener('hashchange', () => activateTab(location.hash.slice(1) || 'companion', false));
+activateTab(location.hash.slice(1) || 'companion', false);
 
 setupTodoControls();
 void loadSettings();

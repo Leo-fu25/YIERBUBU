@@ -772,3 +772,23 @@ section h2 {
 @media (max-width: 420px) {
   .badge-wall, .title-wall { grid-template-columns: 1fr; }
 }
+
+/* ---- 设置页重排：每张卡片的说明文字与标题层级 ---- */
+.settings-lead {
+  margin: 4px 0 6px;
+  color: #8a6a5c;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.card-head.accessory-head .collection-heading {
+  margin: 12px 0 6px;
+}
+
+.card-head.accessory-head h2 {
+  margin: 12px 0 6px;
+}
+
+#accessory-title {
+  margin-top: 0;
+}

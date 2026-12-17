@@ -41,9 +41,10 @@ export function seasonalAccessoryFor(date = new Date()): AccessoryKind | null {
   return null;
 }
 
-/** 往舞台里填一层纯展示的粒子（不拦截鼠标，减弱动效时清空）。 */
-export function populateAmbience(layer: HTMLElement, reducedMotion: boolean): void {
-  if (reducedMotion) {
+/** 往舞台里填一层纯展示的粒子（不拦截鼠标；关闭开关或减弱动效时清空）。 */
+export function populateAmbience(layer: HTMLElement, reducedMotion: boolean, enabled = true): void {
+  if (!enabled || reducedMotion) {
+    layer.dataset.kind = 'off';
     layer.replaceChildren();
     return;
   }

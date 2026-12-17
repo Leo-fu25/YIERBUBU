@@ -50,6 +50,7 @@ export interface PetPreferences {
   fishSound: boolean;
   fishAuto: boolean;
   tone: string;
+  seasonalAmbience: boolean;
 }
 
 export type WishKind = 'headRubs' | 'feed' | 'fishing' | 'keys';

@@ -44,7 +44,7 @@ import { applyTheme } from './theme';
 import { levelFor } from './levels';
 import { moodForScore, moodLabel } from './mood';
 import {
-  badgeDefs, fishDexMask, fishSpecies, readUnlockedBadges, type BadgeId, type FishSpecies, type StageToast,
+  badgeDefs, fishDexMask, fishSpecies, readFishCounts, readUnlockedBadges, type BadgeId, type FishSpecies, type StageToast,
 } from './collection';
 import { diaryStorageKey, timelineStorageKey, type DiaryEntry, type TimelineEvent } from './journal';
 import { populateAmbience, seasonalAccessoryFor } from './ambience';
@@ -477,7 +477,9 @@ async function startBearScene(
   ambienceLayer.setAttribute('aria-hidden', 'true');
   stage.append(ambienceLayer);
   populateAmbience(ambienceLayer, reducedMotion.matches);
-  reducedMotion.addEventListener('change', () => populateAmbience(ambienceLayer, reducedMotion.matches));
+  reducedMotion.addEventListener('change', () => {
+    populateAmbience(ambienceLayer, reducedMotion.matches, seasonalAmbienceEnabled);
+  });
   positionRestReminderButton(restButton);
   const canvasProjections: CanvasKeyProjection[] = [];
   let inputEnabled = true;
@@ -537,10 +539,9 @@ async function startBearScene(
   let dragWatchMoved = false;
   let dragWatchStill = 0;
   let dragWatchStart = 0;
-  let dragSamples: { t: number; x: number; y: number }[] = [];
-  let flingSpinTimer: number | undefined;
   let preferredAccessory = 'none';
   let appliedAccessory = 'none';
+  let seasonalAmbienceEnabled = true;
   let offworkStartedAt: number | null = null;
   let offworkTimer: number | undefined;
   let lastScheduleDay = localDayNumber();
@@ -599,16 +600,12 @@ async function startBearScene(
     dragWatchMoved = false;
     dragWatchStill = 0;
     dragWatchStart = performance.now();
-    dragSamples = [{ t: dragWatchStart, x: dragWatchPos.x, y: dragWatchPos.y }];
     dragWatchTimer = window.setInterval(() => {
       const x = window.screenX;
       const y = window.screenY;
-      const now = performance.now();
       if (x !== dragWatchPos.x || y !== dragWatchPos.y) {
         dragWatchPos = { x, y };
         dragWatchStill = 0;
-        dragSamples.push({ t: now, x, y });
-        while (dragSamples.length > 8) dragSamples.shift();
         if (!dragWatchMoved) {
           dragWatchMoved = true;
           speech.sayText(pickLine(['哇，起飞！', '带我去哪呀？', '抓稳啦，别把我摔了', '放我下来～有点高', '兜风中～', '搬家中，请稍等']), 2_400);
@@ -619,63 +616,20 @@ async function startBearScene(
         if (dragWatchStill >= 3) {
           window.clearInterval(dragWatchTimer);
           dragWatchTimer = undefined;
-          // 用停下前最后约 0.35 秒的窗口位移估算甩动速度。
-          const lastSample = dragSamples[dragSamples.length - 1];
-          let flung = false;
-          if (lastSample) {
-            const recent = dragSamples.filter((sample) => lastSample.t - sample.t <= 360);
-            const first = recent[0];
-            if (first && recent.length >= 2) {
-              const dt = (lastSample.t - first.t) / 1_000;
-              const speed = dt > 0.04
-                ? Math.hypot(lastSample.x - first.x, lastSample.y - first.y) / dt : 0;
-              flung = speed >= 750;
-            }
-          }
-          dragSamples = [];
-          if (flung) {
-            playFlingFeedback();
-          } else {
-            speech.sayText(pickLine(['这里视野不错！', '站稳啦～', '新位置挺好，就这儿吧', '呼，安全着陆', '换个位置继续陪你', '这个位置我很喜欢']), 2_400);
-            spawnFloatText('📍 新位置');
-            spawnHeart();
-          }
+          speech.sayText(pickLine(['这里视野不错！', '站稳啦～', '新位置挺好，就这儿吧', '呼，安全着陆', '换个位置继续陪你', '这个位置我很喜欢']), 2_400);
+          spawnFloatText('📍 新位置');
+          spawnHeart();
         }
-      } else if (now - dragWatchStart > 1_200) {
+      } else if (performance.now() - dragWatchStart > 1_200) {
         window.clearInterval(dragWatchTimer);
         dragWatchTimer = undefined;
-        dragSamples = [];
       }
     }, 150);
   }
 
-  /** 快速甩动松手：桌宠转一圈、晕乎乎地晃一下。 */
-  function playFlingFeedback(): void {
-    speech.sayText(pickLine([
-      '哇啊啊——转晕了…',
-      '飞起来啦！等等等等——',
-      '慢点甩！我要吐了…',
-      '呜哇，天旋地转～',
-      '救命，被扔出去了！',
-      '嗖——等等，还没系安全带呢！',
-    ]), 2_800);
-    spawnFloatText('💫 转晕了…');
-    for (let i = 0; i < 3; i += 1) window.setTimeout(spawnHeart, i * 90);
-    applyEmotion('grumpy');
-    window.setTimeout(() => { if (emotionState !== 'grumpy') updateEmotion(false); }, 2_600);
-    window.clearTimeout(flingSpinTimer);
-    canvas.classList.remove('fling-spin');
-    void canvas.offsetWidth;
-    canvas.classList.add('fling-spin');
-    flingSpinTimer = window.setTimeout(() => {
-      canvas.classList.remove('fling-spin');
-      updateEmotion(false);
-    }, 900);
-  }
-
-  /** 节日限定装扮优先于用户自选配饰；节后自动恢复用户选择。返回是否发生变化。 */
+  /** 节日限定装扮优先于用户自选配饰；关闭季节氛围后只用用户自选。返回是否发生变化。 */
   function syncAccessory(): boolean {
-    const seasonal = seasonalAccessoryFor(new Date());
+    const seasonal = seasonalAmbienceEnabled ? seasonalAccessoryFor(new Date()) : null;
     const next = seasonal ?? preferredAccessory;
     if (next === appliedAccessory) return false;
     appliedAccessory = next;
@@ -745,6 +699,8 @@ async function startBearScene(
       speech.setBirthday(settings.preferences.birthday ?? '');
       speech.setTone(settings.preferences.tone ?? 'default');
       applyTheme(settings.preferences.theme);
+      seasonalAmbienceEnabled = settings.preferences.seasonalAmbience !== false;
+      populateAmbience(ambienceLayer, reducedMotion.matches, seasonalAmbienceEnabled);
       preferredAccessory = settings.preferences.accessory ?? 'none';
       syncAccessory();
       comboEnabled = settings.preferences.comboEnabled !== false;
@@ -1133,9 +1089,16 @@ async function startBearScene(
     } else {
       lastLevel = Math.max(lastLevel, level.level);
     }
-    if (profile.checkinStreak >= 7) unlockBadge('streak7');
+    if (profile.checkinStreak >= 14) unlockBadge('streak7');
     if (level.level >= 5) unlockBadge('level5');
-    if (profile.totalFeeds >= 50) unlockBadge('feeds50');
+    if (profile.totalFeeds >= 100) unlockBadge('feeds50');
+    if ([7, 30, 100].includes(profile.checkinStreak)) {
+      const streakText = `连续陪伴 ${profile.checkinStreak} 天`;
+      const timeline = readStoredJson<TimelineEvent[]>(timelineStorageKey, []);
+      if (!(Array.isArray(timeline) && timeline.some((event) => event.text === streakText))) {
+        recordTimeline('📅', streakText);
+      }
+    }
   }
 
   function showNextStageToast(): void {
@@ -1238,7 +1201,7 @@ async function startBearScene(
       for (let i = 0; i < 3; i += 1) window.setTimeout(spawnHeart, i * 80);
       feelEmotion(1);
     }
-    if (comboCount >= 100) unlockBadge('combo100');
+    if (comboCount >= 150) unlockBadge('combo100');
     if (comboCount < 3) return;
     comboLayer.textContent = `${comboCount} 连击`;
     comboLayer.dataset.tier = comboCount >= 50 ? '3' : comboCount >= 25 ? '2' : comboCount >= 10 ? '1' : '0';
@@ -1269,7 +1232,6 @@ async function startBearScene(
         applyProfile(profile);
         feelEmotion(2);
         spawnFloatText('愿望达成 +5 ♥');
-        recordTimeline('🌟', '完成了今日愿望');
         speech.say('wish', { force: true });
       })
       .catch((error: unknown) => console.error('完成愿望失败', error))
@@ -2736,7 +2698,7 @@ async function startBearScene(
     const today = localDayNumber(nowDate);
     if (today !== lastAmbienceDay) {
       lastAmbienceDay = today;
-      populateAmbience(ambienceLayer, reducedMotion.matches);
+      populateAmbience(ambienceLayer, reducedMotion.matches, seasonalAmbienceEnabled);
     }
     if (syncAccessory()) scheduleMotion();
     const minutes = nowDate.getHours() * 60 + nowDate.getMinutes();
@@ -2784,8 +2746,8 @@ async function startBearScene(
     for (let i = 0; i < 8; i += 1) window.setTimeout(spawnHeart, i * 90);
     focusTotal += 1;
     try { localStorage.setItem('yierbubu.focusTotal', String(focusTotal)); } catch { /* ignore */ }
-    unlockBadge('firstFocus');
-    if (focusTotal >= 10) unlockBadge('focus10');
+    if (focusTotal >= 3) unlockBadge('firstFocus');
+    if (focusTotal >= 25) unlockBadge('focus10');
     if (tauri) {
       void tauri.core.invoke<PetProfile>('record_care', { todayDay: localDayNumber(), action: 'focus' })
         .then((profile) => { applyProfile(profile); })
@@ -2873,9 +2835,15 @@ async function startBearScene(
     if (species.rare) {
       spawnFloatText(`稀有鱼！${species.name}`);
       for (let i = 0; i < 3; i += 1) window.setTimeout(spawnHeart, i * 90);
-      unlockBadge('firstRare');
     }
-    if ((fishDexMask() & ((1 << fishSpecies.length) - 1)) === (1 << fishSpecies.length) - 1) unlockBadge('fishDex');
+    const fishCounts = readFishCounts();
+    const rareTotal = fishSpecies.reduce((sum, item) => (item.rare ? sum + (fishCounts[item.id] ?? 0) : sum), 0);
+    if (rareTotal >= 5) unlockBadge('firstRare');
+    const fullDexMask = (1 << fishSpecies.length) - 1;
+    if ((fishDexMask() & fullDexMask) === fullDexMask
+      && fishSpecies.every((item) => (fishCounts[item.id] ?? 0) >= 2)) {
+      unlockBadge('fishDex');
+    }
     updateFishBadge();
     if (tauri) {
       void tauri.core.invoke<PetProfile>('record_care', { todayDay: localDayNumber(), action: 'fishingCatch' })
@@ -3220,6 +3188,8 @@ async function startBearScene(
       speech.setTone(payload.tone ?? 'default');
       applyTheme(payload.theme);
       preferredAccessory = payload.accessory ?? 'none';
+      seasonalAmbienceEnabled = payload.seasonalAmbience !== false;
+      populateAmbience(ambienceLayer, reducedMotion.matches, seasonalAmbienceEnabled);
       syncAccessory();
       comboEnabled = payload.comboEnabled !== false;
       hourlyChime = payload.hourlyChime !== false;

@@ -11,10 +11,10 @@ export const DAILY_INTIMACY_CAP = 20;
 
 const levelTable = [
   { level: 1, name: '初识', floor: 0 },
-  { level: 2, name: '熟悉', floor: 20 },
-  { level: 3, name: '要好', floor: 40 },
-  { level: 4, name: '亲密', floor: 60 },
-  { level: 5, name: '形影不离', floor: 80 },
+  { level: 2, name: '熟悉', floor: 25 },
+  { level: 3, name: '要好', floor: 50 },
+  { level: 4, name: '亲密', floor: 75 },
+  { level: 5, name: '形影不离', floor: 100 },
 ];
 
 export function levelFor(intimacy: number): LevelInfo {

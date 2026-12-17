@@ -8,15 +8,16 @@ export interface StageToast {
 
 export type BadgeId = 'firstFocus' | 'focus10' | 'firstRare' | 'fishDex' | 'combo100' | 'streak7' | 'level5' | 'feeds50';
 
+// 徽章 id 沿用旧版命名（避免丢失已有解锁记录），解锁门槛见 main.ts 对应判定与下方说明。
 export const badgeDefs: Record<BadgeId, StageToast> = {
-  firstFocus: { icon: '🍅', name: '初次专注', desc: '完成第一个番茄钟' },
-  focus10: { icon: '🎯', name: '专注达人', desc: '累计完成 10 个番茄钟' },
-  firstRare: { icon: '🌟', name: '稀有鱼猎人', desc: '钓到第一条稀有鱼' },
-  fishDex: { icon: '🐟', name: '鱼类图鉴', desc: '集齐全部 4 种鱼' },
-  combo100: { icon: '⚡', name: '手速传说', desc: '达成 100 连击' },
-  streak7: { icon: '📅', name: '七日陪伴', desc: '连续陪伴 7 天' },
-  level5: { icon: '💞', name: '形影不离', desc: '亲密度达到 Lv.5' },
-  feeds50: { icon: '🍹', name: '投喂达人', desc: '累计投喂 50 次' },
+  firstFocus: { icon: '🍅', name: '专注入门', desc: '累计完成 3 个番茄钟' },
+  focus10: { icon: '🎯', name: '专注达人', desc: '累计完成 25 个番茄钟' },
+  firstRare: { icon: '🌟', name: '稀有鱼猎人', desc: '累计钓到 5 条稀有鱼' },
+  fishDex: { icon: '🐟', name: '鱼类图鉴', desc: '集齐 4 种鱼且每种至少 2 条' },
+  combo100: { icon: '⚡', name: '手速传说', desc: '达成 150 连击' },
+  streak7: { icon: '📅', name: '半月之约', desc: '连续陪伴 14 天' },
+  level5: { icon: '💞', name: '形影不离', desc: '亲密度达到 100' },
+  feeds50: { icon: '🍹', name: '投喂达人', desc: '累计投喂 100 次' },
 };
 
 export const badgeOrder: readonly BadgeId[] = [

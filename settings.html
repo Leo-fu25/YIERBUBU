@@ -12,51 +12,65 @@
         <span class="settings-subtitle">一二和布布 · 陪伴定制版</span>
       </header>
       <nav class="settings-tabs" role="tablist" aria-label="设置分类">
-        <button type="button" role="tab" data-tab="appearance" aria-selected="true">外观</button>
-        <button type="button" role="tab" data-tab="companion" aria-selected="false">陪伴</button>
+        <button type="button" role="tab" data-tab="companion" aria-selected="true">陪伴</button>
+        <button type="button" role="tab" data-tab="appearance" aria-selected="false">外观</button>
+        <button type="button" role="tab" data-tab="interaction" aria-selected="false">互动</button>
         <button type="button" role="tab" data-tab="collection" aria-selected="false">回忆</button>
-        <button type="button" role="tab" data-tab="interaction" aria-selected="false">交互</button>
-        <button type="button" role="tab" data-tab="window" aria-selected="false">窗口</button>
         <button type="button" role="tab" data-tab="weekly" aria-selected="false">周报</button>
+        <button type="button" role="tab" data-tab="window" aria-selected="false">窗口</button>
         <button type="button" role="tab" data-tab="updates" aria-selected="false">更新</button>
       </nav>
       <form id="settings">
         <fieldset id="settings-fields" disabled>
-          <section aria-labelledby="focus-title" data-tab="interaction">
-            <h2 id="focus-title">专注番茄钟</h2>
-            <label class="switch-row">专注时长
-              <select id="focus-minutes">
-                <option value="15">15 分钟</option>
-                <option value="25" selected>25 分钟</option>
-                <option value="45">45 分钟</option>
-                <option value="60">60 分钟</option>
-              </select>
+          <!-- ============ 陪伴 ============ -->
+          <section aria-labelledby="companion-title" data-tab="companion">
+            <h2 id="companion-title">称呼与对话</h2>
+            <p class="settings-lead">桌宠怎么称呼你、用什么语气说话，都在这里设置。</p>
+            <label class="text-row">称呼
+              <input type="text" id="nickname" name="nickname" maxlength="16" placeholder="怎么称呼你？" autocomplete="off" spellcheck="false">
             </label>
-            <div class="focus-actions">
-              <button type="button" id="focus-start" class="ghost-button">开始专注</button>
-              <button type="button" id="focus-stop" class="ghost-button">结束专注</button>
-            </div>
-            <p id="focus-today" class="companion-hint"></p>
-            <p id="focus-status" class="companion-hint" role="status"></p>
-          </section>
-          <section id="update-section" aria-labelledby="update-title" data-tab="updates">
-            <h2 id="update-title">版本与更新</h2>
-            <div class="switch-row">
-              <span id="app-version">当前版本</span>
-              <button type="button" id="update-check-action">前往 Releases 下载最新版</button>
-              <span id="update-check-latest" hidden>当前已是最新版本</span>
-            </div>
-            <p id="update-message" role="status" hidden></p>
-            <label class="switch-row update-mode-row" hidden>
-              更新方式
-              <select id="update-mode">
-                <option value="manual">手动更新</option>
-                <option value="auto">自动更新</option>
-              </select>
+            <label class="text-row">生日
+              <input type="text" id="birthday" name="birthday" maxlength="5" placeholder="MM-DD" autocomplete="off" spellcheck="false">
             </label>
+            <fieldset class="choice-row">
+              <legend>语气</legend>
+              <div class="choices">
+                <label><input type="radio" name="tone" value="default"><span>默认</span></label>
+                <label><input type="radio" name="tone" value="roast"><span>吐槽</span></label>
+                <label><input type="radio" name="tone" value="gentle"><span>温柔</span></label>
+                <label><input type="radio" name="tone" value="tsundere"><span>傲娇</span></label>
+              </div>
+            </fieldset>
+            <label class="switch-row">陪伴气泡台词<input type="checkbox" name="bubbleEnabled"></label>
           </section>
+          <section aria-labelledby="growth-title" data-tab="companion">
+            <h2 id="growth-title">成长与状态</h2>
+            <p class="settings-lead">等级、亲密度与心情随每天的互动慢慢变化；每日亲密度有上限，细水长流。</p>
+            <div id="companion-summary" class="companion-summary"></div>
+          </section>
+          <section aria-labelledby="todo-title" data-tab="companion">
+            <h2 id="todo-title">今日待办（最多 5 条）</h2>
+            <p class="settings-lead">完成后 +1 亲密度，桌宠偶尔会在对话里提醒你。</p>
+            <div class="inline-add">
+              <input type="text" id="todo-input" maxlength="30" placeholder="添加一条待办…" autocomplete="off">
+              <button type="button" id="todo-add" class="ghost-button">添加</button>
+            </div>
+            <div id="todo-list" class="todo-list"></div>
+          </section>
+          <section aria-labelledby="anniv-title" data-tab="companion">
+            <h2 id="anniv-title">纪念日（最多 3 个）</h2>
+            <p class="settings-lead">临近 7 天内会出现在桌宠的提醒和问候里。</p>
+            <div class="inline-add">
+              <input type="text" id="anniv-name" maxlength="12" placeholder="名称" autocomplete="off">
+              <input type="text" id="anniv-date" maxlength="5" placeholder="MM-DD" autocomplete="off">
+              <button type="button" id="anniv-add" class="ghost-button">添加</button>
+            </div>
+            <div id="anniv-list" class="anniv-list"></div>
+          </section>
+
+          <!-- ============ 外观 ============ -->
           <section aria-labelledby="appearance-title" data-tab="appearance">
-            <h2 id="appearance-title">外观</h2>
+            <h2 id="appearance-title">角色与窗口外观</h2>
             <fieldset class="choice-row">
               <legend>角色</legend>
               <div class="choices">
@@ -81,52 +95,9 @@
               <div class="range-limits" aria-hidden="true"><span>10%</span><span>100%</span></div>
             </div>
           </section>
-          <section aria-labelledby="companion-title" data-tab="companion">
-            <h2 id="companion-title">陪伴</h2>
-            <label class="text-row">称呼
-              <input type="text" id="nickname" name="nickname" maxlength="16" placeholder="怎么称呼你？" autocomplete="off" spellcheck="false">
-            </label>
-            <label class="text-row">生日
-              <input type="text" id="birthday" name="birthday" maxlength="5" placeholder="MM-DD" autocomplete="off" spellcheck="false">
-            </label>
-            <label class="switch-row">气泡台词<input type="checkbox" name="bubbleEnabled"></label>
-            <fieldset class="choice-row">
-              <legend>语气</legend>
-              <div class="choices">
-                <label><input type="radio" name="tone" value="default"><span>默认</span></label>
-                <label><input type="radio" name="tone" value="roast"><span>吐槽</span></label>
-                <label><input type="radio" name="tone" value="gentle"><span>温柔</span></label>
-                <label><input type="radio" name="tone" value="tsundere"><span>傲娇</span></label>
-              </div>
-            </fieldset>
-            <div id="companion-summary" class="companion-summary"></div>
-            <div class="card-head accessory-head">
-              <h2>配饰</h2>
-              <span id="accessory-level" class="companion-badge"></span>
-            </div>
-            <div id="accessory-list" class="accessory-list"></div>
-            <p class="companion-hint">节日期间桌宠会自动换上应景装扮（圣诞帽、春节红围巾），节后恢复你选的配饰。</p>
-            <div class="card-head accessory-head">
-              <h2>今日待办（最多 5 条）</h2>
-            </div>
-            <div class="inline-add">
-              <input type="text" id="todo-input" maxlength="30" placeholder="添加一条待办…" autocomplete="off">
-              <button type="button" id="todo-add" class="ghost-button">添加</button>
-            </div>
-            <div id="todo-list" class="todo-list"></div>
-            <div class="card-head accessory-head">
-              <h2>纪念日（最多 3 个）</h2>
-            </div>
-            <div class="inline-add">
-              <input type="text" id="anniv-name" maxlength="12" placeholder="名称" autocomplete="off">
-              <input type="text" id="anniv-date" maxlength="5" placeholder="MM-DD" autocomplete="off">
-              <button type="button" id="anniv-add" class="ghost-button">添加</button>
-            </div>
-            <div id="anniv-list" class="anniv-list"></div>
-          </section>
           <section aria-labelledby="theme-title" data-tab="appearance">
             <div class="card-head">
-              <h2 id="theme-title">配色</h2>
+              <h2 id="theme-title">自定义配色</h2>
               <button type="button" id="theme-reset" class="ghost-button">恢复默认</button>
             </div>
             <div class="theme-grid">
@@ -140,60 +111,71 @@
               <label>布布光柱<input type="color" id="theme-bubu-beam"></label>
             </div>
           </section>
-          <section aria-labelledby="window-title" data-tab="window">
-            <h2 id="window-title">窗口</h2>
-            <label class="switch-row">始终置顶<input type="checkbox" name="alwaysOnTop"></label>
-            <div id="macos-over-fullscreen" hidden>
-              <label class="switch-row">在全屏应用上方显示（隐藏程序坞图标）<input type="checkbox" name="overFullscreen"></label>
-            </div>
-            <label class="switch-row">开机自启动<input type="checkbox" id="autostart"></label>
-            <div id="autostart-game-mode-row" class="sub-option" hidden>
-              <label class="switch-row">以游戏模式自启动<input type="checkbox" id="autostart-game-mode"></label>
-            </div>
-            <p id="autostart-status" role="status"></p>
-          </section>
-          <section id="game-mode" aria-labelledby="game-mode-label" hidden data-tab="window">
-            <div class="switch-row">
-              <h2 id="game-mode-label">游戏模式</h2>
-              <button type="button" id="game-mode-action" aria-labelledby="game-mode-label game-mode-action">开启</button>
-              <span id="game-mode-active" hidden>已开启</span>
-            </div>
-            <p id="game-mode-status" role="status"></p>
-          </section>
-          <section aria-labelledby="collection-title" data-tab="collection">
-            <h2 id="collection-title">回忆</h2>
+          <section aria-labelledby="accessory-title" data-tab="appearance">
             <div class="card-head accessory-head">
-              <h3 class="collection-heading">鱼缸</h3>
-              <span id="aquarium-count" class="companion-badge"></span>
+              <h2 id="accessory-title">配饰</h2>
+              <span id="accessory-level" class="companion-badge"></span>
             </div>
-            <div class="aquarium-wrap">
-              <canvas id="aquarium" width="960" height="300" role="img" aria-label="桌宠的鱼缸"></canvas>
-              <p id="aquarium-empty" class="companion-hint" hidden>鱼缸还是空的，去摸鱼钓几条鱼回来吧～</p>
-            </div>
-            <h3 class="collection-heading">陪伴日记</h3>
-            <div id="diary-list" class="diary-list"></div>
-            <h3 class="collection-heading">记忆时间线</h3>
-            <ol id="timeline-list" class="timeline-list"></ol>
-            <div class="card-head accessory-head">
-              <h3 class="collection-heading">成就徽章墙</h3>
-              <span id="badge-wall-count" class="companion-badge"></span>
-            </div>
-            <div id="badge-wall" class="badge-wall"></div>
-            <div class="card-head accessory-head">
-              <h3 class="collection-heading">称号收藏</h3>
-              <span id="title-wall-count" class="companion-badge"></span>
-            </div>
-            <div id="title-wall" class="title-wall"></div>
+            <p class="settings-lead">达到对应等级后解锁，用历史最高等级解锁、不会回收。</p>
+            <div id="accessory-list" class="accessory-list"></div>
           </section>
-          <section aria-labelledby="interaction-title" data-tab="interaction">
-            <h2 id="interaction-title">交互</h2>
+          <section aria-labelledby="season-title" data-tab="appearance">
+            <h2 id="season-title">季节氛围与应景装扮</h2>
+            <label class="switch-row">开启季节氛围<input type="checkbox" name="seasonalAmbience"></label>
+            <p class="settings-lead">开启后舞台会随季节飘落樱花 / 流萤 / 落叶 / 雪花，春节期间换成红包灯笼；圣诞季自动戴圣诞帽、春节自动围红围巾，节后恢复你选的配饰。关闭后只显示你选择的配饰。</p>
+          </section>
+
+          <!-- ============ 互动 ============ -->
+          <section aria-labelledby="focus-title" data-tab="interaction">
+            <h2 id="focus-title">专注番茄钟</h2>
+            <p class="settings-lead">完成后桌宠会提醒你休息，并奖励亲密度。</p>
+            <label class="switch-row">专注时长
+              <select id="focus-minutes">
+                <option value="15">15 分钟</option>
+                <option value="25" selected>25 分钟</option>
+                <option value="45">45 分钟</option>
+                <option value="60">60 分钟</option>
+              </select>
+            </label>
+            <div class="focus-actions">
+              <button type="button" id="focus-start" class="ghost-button">开始专注</button>
+              <button type="button" id="focus-stop" class="ghost-button">结束专注</button>
+            </div>
+            <p id="focus-today" class="companion-hint"></p>
+            <p id="focus-status" class="companion-hint" role="status"></p>
+          </section>
+          <section aria-labelledby="rest-reminder-title" data-tab="interaction">
+            <h2 id="rest-reminder-title">休息提醒</h2>
+            <label class="switch-row">开启休息提醒<input type="checkbox" id="rest-reminder-enabled"></label>
+            <fieldset id="rest-reminder-options" disabled>
+              <label class="switch-row">
+                提醒间隔
+                <span class="rest-reminder-minutes">
+                  <input type="number" id="rest-reminder-minutes" min="1" max="65535" step="1" value="30" required aria-label="提醒间隔（分钟）">
+                  分钟
+                </span>
+              </label>
+              <label class="switch-row">
+                触发条件
+                <select id="rest-reminder-condition" aria-describedby="rest-reminder-rule">
+                  <option value="noFishing">未触发摸鱼动作</option>
+                  <option value="interval">到时间就提醒</option>
+                </select>
+              </label>
+            </fieldset>
+            <p id="rest-reminder-rule">转椅摸鱼或偷偷玩手机时，重新计时。</p>
+          </section>
+          <section aria-labelledby="reaction-title" data-tab="interaction">
+            <h2 id="reaction-title">桌宠反应与特效</h2>
+            <p class="settings-lead">控制桌宠对键盘、鼠标与摸鱼小游戏的表现方式。</p>
             <label class="switch-row">按键投影<input type="checkbox" name="keyProjection"></label>
             <label class="switch-row">连击特效<input type="checkbox" name="comboEnabled"></label>
             <label class="switch-row">整点提醒<input type="checkbox" name="hourlyChime"></label>
             <label class="switch-row">摸鱼音效<input type="checkbox" name="fishSound"></label>
             <label class="switch-row">自动敲击<input type="checkbox" name="fishAuto"></label>
-            <div class="card-head accessory-head"><h2>摸鱼图鉴</h2><span id="fish-dex-count" class="companion-badge"></span></div>
-            <div id="fish-dex" class="fish-dex"></div>
+          </section>
+          <section aria-labelledby="keyboard-title" data-tab="interaction">
+            <h2 id="keyboard-title">键鼠同步与键盘布局</h2>
             <label class="switch-row">
               键鼠方向
               <select id="device-direction">
@@ -219,30 +201,96 @@
             </div>
             <p id="linux-input-status" role="status" hidden></p>
           </section>
-          <section aria-labelledby="rest-reminder-title" data-tab="interaction">
-            <h2 id="rest-reminder-title">休息提醒</h2>
-            <label class="switch-row">开启休息提醒<input type="checkbox" id="rest-reminder-enabled"></label>
-            <fieldset id="rest-reminder-options" disabled>
-              <label class="switch-row">
-                提醒间隔
-                <span class="rest-reminder-minutes">
-                  <input type="number" id="rest-reminder-minutes" min="1" max="65535" step="1" value="30" required aria-label="提醒间隔（分钟）">
-                  分钟
-                </span>
-              </label>
-              <label class="switch-row">
-                触发条件
-                <select id="rest-reminder-condition" aria-describedby="rest-reminder-rule">
-                  <option value="noFishing">未触发摸鱼动作</option>
-                  <option value="interval">到时间就提醒</option>
-                </select>
-              </label>
-            </fieldset>
-            <p id="rest-reminder-rule">转椅摸鱼或偷偷玩手机时，重新计时。</p>
+
+          <!-- ============ 回忆 ============ -->
+          <section aria-labelledby="aquarium-title" data-tab="collection">
+            <div class="card-head accessory-head">
+              <h2 id="aquarium-title">鱼缸</h2>
+              <span id="aquarium-count" class="companion-badge"></span>
+            </div>
+            <div class="aquarium-wrap">
+              <canvas id="aquarium" width="960" height="300" role="img" aria-label="桌宠的鱼缸"></canvas>
+              <p id="aquarium-empty" class="companion-hint" hidden>鱼缸还是空的，去摸鱼钓几条鱼回来吧～</p>
+            </div>
+            <div class="card-head accessory-head">
+              <h3 class="collection-heading">摸鱼图鉴</h3>
+              <span id="fish-dex-count" class="companion-badge"></span>
+            </div>
+            <div id="fish-dex" class="fish-dex"></div>
           </section>
+          <section aria-labelledby="diary-title" data-tab="collection">
+            <h2 id="diary-title">陪伴日记</h2>
+            <p class="settings-lead">每天自动记下你们一起做了什么，以及当天的高光时刻。</p>
+            <div id="diary-list" class="diary-list"></div>
+          </section>
+          <section aria-labelledby="timeline-title" data-tab="collection">
+            <h2 id="timeline-title">记忆时间线</h2>
+            <p class="settings-lead">只记录真正重要的里程碑：升级、成就解锁与连续陪伴。</p>
+            <ol id="timeline-list" class="timeline-list"></ol>
+          </section>
+          <section aria-labelledby="badge-title" data-tab="collection">
+            <div class="card-head accessory-head">
+              <h2 id="badge-title">成就徽章墙</h2>
+              <span id="badge-wall-count" class="companion-badge"></span>
+            </div>
+            <div id="badge-wall" class="badge-wall"></div>
+          </section>
+          <section aria-labelledby="title-collection-title" data-tab="collection">
+            <div class="card-head accessory-head">
+              <h2 id="title-collection-title">称号收藏</h2>
+              <span id="title-wall-count" class="companion-badge"></span>
+            </div>
+            <div id="title-wall" class="title-wall"></div>
+          </section>
+
+          <!-- ============ 周报 ============ -->
           <section aria-labelledby="weekly-title" data-tab="weekly">
             <h2 id="weekly-title">陪伴周报</h2>
+            <p class="settings-lead">最近 7 天的陪伴记录与互动汇总。</p>
             <div id="weekly-report" class="weekly-report"></div>
+          </section>
+
+          <!-- ============ 窗口 ============ -->
+          <section aria-labelledby="window-title" data-tab="window">
+            <h2 id="window-title">窗口显示</h2>
+            <label class="switch-row">始终置顶<input type="checkbox" name="alwaysOnTop"></label>
+            <div id="macos-over-fullscreen" hidden>
+              <label class="switch-row">在全屏应用上方显示（隐藏程序坞图标）<input type="checkbox" name="overFullscreen"></label>
+            </div>
+          </section>
+          <section aria-labelledby="startup-title" data-tab="window">
+            <h2 id="startup-title">开机启动</h2>
+            <label class="switch-row">开机自启动<input type="checkbox" id="autostart"></label>
+            <div id="autostart-game-mode-row" class="sub-option" hidden>
+              <label class="switch-row">以游戏模式自启动<input type="checkbox" id="autostart-game-mode"></label>
+            </div>
+            <p id="autostart-status" role="status"></p>
+          </section>
+          <section id="game-mode" aria-labelledby="game-mode-label" hidden data-tab="window">
+            <div class="switch-row">
+              <h2 id="game-mode-label">游戏模式</h2>
+              <button type="button" id="game-mode-action" aria-labelledby="game-mode-label game-mode-action">开启</button>
+              <span id="game-mode-active" hidden>已开启</span>
+            </div>
+            <p id="game-mode-status" role="status"></p>
+          </section>
+
+          <!-- ============ 更新 ============ -->
+          <section id="update-section" aria-labelledby="update-title" data-tab="updates">
+            <h2 id="update-title">版本与更新</h2>
+            <div class="switch-row">
+              <span id="app-version">当前版本</span>
+              <button type="button" id="update-check-action">前往 Releases 下载最新版</button>
+              <span id="update-check-latest" hidden>当前已是最新版本</span>
+            </div>
+            <p id="update-message" role="status" hidden></p>
+            <label class="switch-row update-mode-row" hidden>
+              更新方式
+              <select id="update-mode">
+                <option value="manual">手动更新</option>
+                <option value="auto">自动更新</option>
+              </select>
+            </label>
           </section>
           <section aria-labelledby="changelog-title" data-tab="updates">
             <h2 id="changelog-title">更新记录</h2>
