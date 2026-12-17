@@ -523,7 +523,6 @@ async function startBearScene(
   let fishAudio: AudioContext | null = null;
   let focusUntil = 0;
   let focusTimer: number | undefined;
-  let focusMinutes = 25;
   let focusMode: 'focus' | 'break' | null = null;
   let focusRound = 0;
   let eventProgress = 0;
@@ -544,7 +543,6 @@ async function startBearScene(
   let seasonalAmbienceEnabled = true;
   let offworkStartedAt: number | null = null;
   let offworkTimer: number | undefined;
-  let lastScheduleDay = localDayNumber();
   let lastAmbienceDay = localDayNumber();
   let lastShortcutAt = -Infinity;
   const heldModifiers = new Set<string>();
@@ -2730,7 +2728,6 @@ async function startBearScene(
     if (minutes >= offworkStart && minutes < offworkEnd && readStoredNumber('yierbubu.offworkDay', 0) !== today) {
       if (triggerOffworkTidy(performance.now())) writeStoredNumber('yierbubu.offworkDay', today);
     }
-    lastScheduleDay = today;
   }
 
   function completeFocusRound(): void {
@@ -2798,7 +2795,6 @@ async function startBearScene(
     }
     focusMode = 'focus';
     focusUntil = state.untilMs;
-    focusMinutes = state.minutes;
     speech.focusMinutes = state.minutes;
     wakeFromIdle(true);
     speech.say('focusStart', { force: true, durationMs: 3_000 });

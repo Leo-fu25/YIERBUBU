@@ -6,7 +6,6 @@ import {
   type AutostartState,
   type LinuxInputStatus,
   type MacosInputStatus,
-  type ManualCheckResult,
   type PetPreferences,
   type PetSettings,
   type PreferenceChange,

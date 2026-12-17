@@ -133,11 +133,6 @@ export interface PetSettings {
   linuxInput?: LinuxInputStatus;
 }
 
-export type ManualCheckResult =
-  | { status: 'upToDate' }
-  | { status: 'available'; version: string }
-  | { status: 'failed'; message: string };
-
 export type UpdatePhase = 'available' | 'downloading' | 'installing' | 'error';
 
 export interface UpdatePromptState {
