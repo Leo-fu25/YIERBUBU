@@ -1962,6 +1962,9 @@ fn menu_action_for_id(
         "interact-cheek-rub" => MenuAction::Interact(PetInteraction::CheekRub),
         "interact-stretch" => MenuAction::Interact(PetInteraction::Stretch),
         "interact-whistle" => MenuAction::Interact(PetInteraction::Whistle),
+        "interact-spank" => MenuAction::Interact(PetInteraction::Spank),
+        "interact-hug-spin" => MenuAction::Interact(PetInteraction::HugSpin),
+        "interact-ride" => MenuAction::Interact(PetInteraction::Ride),
         "interact-exclusive" => match character {
             Character::一二 => MenuAction::Interact(PetInteraction::Makeup),
             Character::布布 => MenuAction::Interact(PetInteraction::NosePick),
@@ -2128,6 +2131,9 @@ pub enum PetInteraction {
     Whistle,
     Makeup,
     NosePick,
+    Spank,
+    HugSpin,
+    Ride,
 }
 
 #[cfg(any(windows, target_os = "macos", target_os = "linux"))]

@@ -13,7 +13,7 @@ import {
   type UpdateMode,
 } from './desktopApi';
 import { accessories, DAILY_INTIMACY_CAP, levelFor, MAX_INTIMACY, unlockedLevel } from './levels';
-import { moodMeter } from './mood';
+import { MOOD_DAILY_GAIN_CAP, moodMeter, parseStoredMood } from './mood';
 import {
   badgeDefs, badgeGoals, badgeOrder, fishScheduleHint, fishSpecies, minFishCount, rareFishCount,
   readBadgeDates, readFishCounts, readUnlockedBadges, type BadgeId,
@@ -892,13 +892,10 @@ function renderCompanion(profile?: PetProfile, stats?: PetStats): void {
     ? `已达到最高等级「${level.name}」`
     : `本级进度 ${intimacy - level.floor}/${spanToNext} · 距 Lv.${level.level + 1}「${level.nextName}」还差 ${level.next - intimacy} 点`;
   const dailyEarned = Math.max(0, Math.min(DAILY_INTIMACY_CAP, profile.intimacyEarnedToday ?? 0));
-  let moodScore = 0;
-  try {
-    const saved = JSON.parse(localStorage.getItem('yierbubu.emotion') || 'null') as { score?: number } | null;
-    if (saved && typeof saved.score === 'number' && Number.isFinite(saved.score)) moodScore = saved.score;
-  } catch { /* ignore */ }
-  const mood = moodMeter(moodScore);
-  const moodHint = mood.nextLabel ? `再互动 ${mood.toNext} 点 → ${mood.nextLabel}` : '已经是最开心啦';
+  const storedMood = parseStoredMood(localStorage.getItem('yierbubu.emotion'));
+  const moodTodayGain = storedMood?.gainDay === localDayNumber() ? storedMood.todayGain : 0;
+  const mood = moodMeter(storedMood?.mood ?? 40, storedMood?.baseline ?? null, moodTodayGain);
+  const moodHint = mood.nextLabel ? `再提升 ${mood.toNext} 点到「${mood.nextLabel}」` : '已经是最开心啦';
   const first = profile.firstSeenDay != null ? dayLabel(profile.firstSeenDay) : '未知';
   const span = profile.firstSeenDay != null ? Math.max(1, localDayNumber() - profile.firstSeenDay + 1) : 1;
   const wishLabels = { headRubs: ['摸摸头', 5, '次'], feed: ['投喂', 1, '次'], fishing: ['摸鱼', 60, '秒'], keys: ['敲键', 300, '次'] } as const;
@@ -917,8 +914,9 @@ function renderCompanion(profile?: PetProfile, stats?: PetStats): void {
       <div class="companion-hero-top"><span>Lv.${level.level} ${level.name} · 亲密度 <strong>${intimacy}</strong>/${MAX_INTIMACY}</span><span class="companion-mood">心情：${mood.label}</span></div>
       <div class="companion-bar"><i style="width:${levelPercent}%"></i></div>
       <div class="companion-hint">${levelHint} · 今日已获得 ${dailyEarned}/${DAILY_INTIMACY_CAP} 点</div>
-      <div class="companion-mood-row"><span>心情 ${mood.score > 0 ? '+' : ''}${mood.score}</span><span class="companion-hint">${moodHint}</span></div>
-      <div class="companion-bar mood mood-${mood.state}"><i style="width:${mood.percent}%"></i></div>
+      <div class="companion-mood-row"><span>心情 ${mood.score}/100${mood.baseline !== null ? ` · 常态基线约 ${mood.baseline}` : ''}</span><span class="companion-hint">${moodHint}</span></div>
+      <div class="companion-bar mood mood-${mood.bandId}"><i style="width:${mood.percent}%"></i></div>
+      <div class="companion-hint">今日互动加成 ${mood.todayGain}/${MOOD_DAILY_GAIN_CAP} 点 · 同种互动会递减，心情会慢慢回落到常态基线</div>
       <div class="companion-meta">初识 ${first} · 陪伴第 ${span} 天 · 连续陪伴 ${profile.checkinStreak} 天（最佳 ${profile.bestStreak} 天）<br>连续投喂 ${profile.feedStreak} 天 · 累计投喂 ${profile.totalFeeds} 次</div>
     </div>
     ${wish ? `<div class="companion-card"><div class="companion-card-head"><span>今日愿望</span><span class="companion-badge${profile.wishDone ? ' done' : ''}">${profile.wishDone ? '已达成' : '进行中'}</span></div><div class="companion-wish-label">${wish[0]} ${wish[1]} ${wish[2]}</div><div class="companion-bar wish"><i style="width:${Math.round((wishValue / wish[1]) * 100)}%"></i></div><div class="companion-hint">${wishValue}/${wish[1]} · 完成 +10 亲密度（计入每日上限）</div></div>` : ''}

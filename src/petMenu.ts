@@ -10,7 +10,7 @@ interface PetMenuState {
 }
 
 type MenuActionPayload = string | { interact: string };
-type CategoryId = 'eat' | 'drink' | 'do';
+type CategoryId = 'eat' | 'drink' | 'do' | 'duo';
 
 const stage = document.querySelector<HTMLDivElement>('#menu-stage')!;
 const rootMenu = document.querySelector<HTMLDivElement>('#menu-root')!;

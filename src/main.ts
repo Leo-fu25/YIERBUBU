@@ -20,6 +20,7 @@ import {
   isLateNight, shortIdleCooldownMs, teaDurationMs, shortIdleMaxMs, shortIdleMinMs, shortIdleTriggerChance, type DeskIdlePose,
   type IdleKind,
 } from './idleActions';
+import { drawDuoAction, DUO_ACTION_LABELS, DUO_ACTION_MS, type DuoActionKind } from './duoActions';
 import { characterSwitchMs, drawCharacterSwitch, switchHandoffMs, switchHoldUntil } from './characterSwitch';
 import { drawEntrance, entranceMs } from './entrance';
 import { drawExit, exitHoldUntil, exitMs } from './exit';
@@ -42,7 +43,9 @@ import { defaultRestReminder, tauri, type PassThroughCursor, type PetPreferences
 import { Speech, localDayNumber } from './speech';
 import { applyTheme } from './theme';
 import { levelFor } from './levels';
-import { moodForScore, moodLabel } from './mood';
+import {
+  MOOD_DAILY_GAIN_CAP, clampMoodScore, moodBandForScore, moodForScore, parseStoredMood,
+} from './mood';
 import {
   badgeDefs, badgeGoals, fishAvailableAt, fishDexMask, fishSpecies, minFishCount, rareFishCount,
   readFishCounts, readUnlockedBadges, type BadgeId, type FishSpecies, type StageToast,
@@ -477,7 +480,7 @@ async function startBearScene(
   speech.onBubbleClick = () => {
     if (Math.random() < 0.5) {
       spawnHeart();
-      feelEmotion(1);
+      feelEmotion(1, false, 'bubble');
     }
   };
   const comboLayer = document.createElement('div');
@@ -567,10 +570,17 @@ async function startBearScene(
   let focusRound = 0;
   let eventProgress = 0;
   type EmotionState = 'normal' | 'happy' | 'excited' | 'lonely' | 'grumpy';
-  let emotionScore = 0;
+  let emotionScore = 40;
   let emotionState: EmotionState = 'normal';
   let lastInteractionAt = Date.now();
-  let lastEmotionDecayAt = Date.now();
+  let moodBaseline = 40;
+  let moodTodayGain = 0;
+  let moodGainDay = localDayNumber();
+  let moodAbsencePenalty = 0;
+  let moodActionLog: Record<string, number[]> = {};
+  let moodDropMinutes = 0;
+  let moodRecoverMinutes = 0;
+  let lastMoodTickAt = Date.now();
   let recentBoops: number[] = [];
   let recentFeeds: number[] = [];
   let dragWatchTimer: number | undefined;
@@ -651,7 +661,7 @@ async function startBearScene(
         if (!dragWatchMoved) {
           dragWatchMoved = true;
           speech.sayText(pickLine(['哇，起飞！', '带我去哪呀？', '抓稳啦，别把我摔了', '放我下来～有点高', '兜风中～', '搬家中，请稍等']), 2_400);
-          feelEmotion(1);
+          feelEmotion(1, false, 'drag');
         }
       } else if (dragWatchMoved) {
         dragWatchStill += 1;
@@ -800,6 +810,7 @@ async function startBearScene(
 
   let selectedCharacter = character;
   let characterSwitch: { to: Character; startedAt: number } | null = null;
+  let duoAction: { kind: DuoActionKind; startedAt: number } | null = null;
   let switchHandoffPinged = false;
   let gazeKey: KeyPlacement | undefined;
   let windowVisible = true;
@@ -1105,7 +1116,7 @@ async function startBearScene(
     if (stats.fishCaught > 0) parts.push(`钓到 ${stats.fishCaught} 条鱼`);
     if (stats.focusSessions > 0) parts.push(`完成 ${stats.focusSessions} 轮专注`);
     const level = levelFor(petProfile?.intimacy ?? 0);
-    const mood = moodLabel(moodForScore(emotionScore));
+    const mood = moodBandForScore(emotionScore).label;
     const base = parts.length > 0 ? `今天${parts.join('，')}。` : '今天还很安静，我在等你回来～';
     const timeline = readStoredJson<TimelineEvent[]>(timelineStorageKey, []);
     const highlights = (Array.isArray(timeline) ? timeline : []).filter((event) => event.day === today);
@@ -1253,7 +1264,7 @@ async function startBearScene(
     if (milestones[comboCount]) {
       speech.sayText(milestones[comboCount]!, 2_400);
       for (let i = 0; i < 3; i += 1) window.setTimeout(spawnHeart, i * 80);
-      feelEmotion(1);
+      feelEmotion(2, false, 'combo');
     }
     if (comboCount >= badgeGoals.combo100) unlockBadge('combo100');
     if (comboCount < 3) return;
@@ -1284,8 +1295,8 @@ async function startBearScene(
     void tauri.core.invoke<PetProfile>('complete_wish', { todayDay: localDayNumber() })
       .then((profile) => {
         applyProfile(profile);
-        feelEmotion(2);
-        spawnFloatText('愿望达成 +5 ♥');
+        feelEmotion(8, false, 'wish');
+        spawnFloatText('愿望达成 +10 ♥');
         speech.say('wish', { force: true });
       })
       .catch((error: unknown) => console.error('完成愿望失败', error))
@@ -1385,7 +1396,7 @@ async function startBearScene(
       tea: '🍵 好喝！', boba: '🧋 好喝！', noodle: '🍜 真香！', drumstick: '🍗 真香！',
     };
     spawnFloatText(floatLabels[kind]);
-    feelEmotion(2);
+    feelEmotion(5, false, 'feed');
     progressDailyEvent('feed');
     const recordKind = kind === 'boba' ? 'boba' : 'tea';
     void tauri.core.invoke<PetProfile>('feed_pet', { todayDay: localDayNumber(), kind: recordKind })
@@ -1599,6 +1610,18 @@ async function startBearScene(
     }
     const amount = isFishingVisible(fishing) ? fishing.amount : 0;
     const facing = gazeKey ? keyPosition(gazeKey, workstation.devicesFacePet).facing : 'left';
+    if (duoAction) {
+      const elapsed = now - duoAction.startedAt;
+      if (elapsed < DUO_ACTION_MS[duoAction.kind]) {
+        headHitArea = null;
+        fishingFrameVisible = false;
+        drawDuoAction(ctx, duoAction.kind, elapsed, character);
+        return;
+      }
+      duoAction = null;
+      updateSceneLabel();
+      scheduleMotion();
+    }
     if (characterSwitch) {
       headHitArea = null;
       fishingFrameVisible = false;
@@ -1689,6 +1712,7 @@ async function startBearScene(
   function updateSceneLabel(): void {
     const label = exitStartedAt !== null ? `${character}正在蹬桌下班`
       : entranceStartedAt !== null ? `${character}正在从键盘后粗现`
+      : duoAction ? `${character}和${character === '一二' ? '布布' : '一二'}正在${DUO_ACTION_LABELS[duoAction.kind]}`
       : characterSwitch ? `${character}正在交接给${characterSwitch.to}`
       : cheekPinchGesture ? `${character}正在被捏脸`
       : activeIdle === null ? `${character}坐在键盘和鼠标前` : `${character}${idleDescriptions[activeIdle.kind]}`;
@@ -1704,6 +1728,32 @@ async function startBearScene(
     speech.greet();
     window.setTimeout(() => startDailyEventIfNeeded(), 2_800);
     window.setTimeout(() => announceTodoViaSpeech(), 9_500);
+  }
+
+  function triggerDuoAction(kind: DuoActionKind): void {
+    if (exitStartedAt !== null || characterSwitch || duoAction || entranceStartedAt !== null || isHidden()) return;
+    const now = performance.now();
+    endEntrance(now);
+    finishRestReminder(now);
+    wakeFromIdle(true);
+    stopCheekPinch(true);
+    resetInput(true, true);
+    clearKeyProjections();
+    clearMouseClickEffects();
+    duoAction = { kind, startedAt: performance.now() };
+    const lines: Record<DuoActionKind, readonly string[]> = {
+      spank: ['啪！打屁屁啦～', '布布：让你不听话！啪！', '一二：呜呜轻点啦～'],
+      hugSpin: ['抱抱转圈圈～', '转呀转，转到你头晕～', '一二和布布抱抱啦，开心到飞起！'],
+      ride: ['骑大马！驾——', '相互骑！这次换你驮我～', '一二和布布要一起闯天下啦～'],
+    };
+    const floats: Record<DuoActionKind, string> = { spank: '👋 啪！', hugSpin: '💞 抱抱转圈', ride: '🐎 驾！' };
+    speech.sayText(pickLine(lines[kind]), 2_800);
+    spawnFloatText(floats[kind]);
+    feelEmotion(2, false, 'duo');
+    for (let i = 0; i < 3; i += 1) window.setTimeout(spawnHeart, i * 100);
+    updateSceneLabel();
+    render();
+    scheduleMotion();
   }
 
   function updateCharacterSwitch(now: number): void {
@@ -1807,7 +1857,7 @@ async function startBearScene(
     if (activeIdle !== null) {
       if (emotionState === 'lonely' || emotionState === 'grumpy') speech.sayText('你终于理我了…', 2_600);
       else speech.say('wake');
-      feelEmotion(1);
+      feelEmotion(1, false, 'wake');
       beginIdleExit(now, false, false);
       scheduleIdleTick(now);
       scheduleMotion();
@@ -2064,7 +2114,7 @@ async function startBearScene(
     const idleEntering = !isHidden() && activeIdle !== null
       && time - activeIdle.startedAt < idleEnterDuration(activeIdle.kind);
     const interacting = keysMoving || mouseButtonsMoving || handsMoving || sweat !== null
-      || canvasProjections.length > 0 || mouseClickEffects.length > 0 || offworkStartedAt !== null;
+      || canvasProjections.length > 0 || mouseClickEffects.length > 0 || offworkStartedAt !== null || duoAction !== null;
     // Once exit has taken over, an interrupted switch or idle action must
     // not keep the animation loop running after the last exit frame.
     const moving = exitStartedAt !== null
@@ -2104,7 +2154,7 @@ async function startBearScene(
     updateScene(0, true);
     const idleEntering = !isHidden() && activeIdle !== null
       && performance.now() - activeIdle.startedAt < idleEnterDuration(activeIdle.kind);
-    if ((!isHidden() && (canvasProjections.length || mouseClickEffects.length || idleExit || idleEntering || pendingSleep || characterSwitch || entranceStartedAt !== null || offworkStartedAt !== null))
+    if ((!isHidden() && (canvasProjections.length || mouseClickEffects.length || idleExit || idleEntering || pendingSleep || characterSwitch || entranceStartedAt !== null || offworkStartedAt !== null || duoAction !== null))
       || exitStartedAt !== null) {
       scheduleMotion();
     }
@@ -2479,10 +2529,39 @@ async function startBearScene(
     }
   }
 
+  /** 常态基线：由长期关系（等级/连续陪伴）、今天是否被照顾、作息与久别惩罚共同决定。 */
+  function computeMoodBaseline(): number {
+    const now = new Date();
+    const today = localDayNumber(now);
+    let base = 38;
+    const level = levelFor(petProfile?.intimacy ?? 0).level;
+    base += Math.min(12, Math.round((level - 1) * 1.3));
+    if (petProfile?.lastFedDay === today) base += 4;
+    const touchedToday = todayStatsBase.headRubs + statsDelta.headRubs > 0
+      || todayStatsBase.cheekPinches + statsDelta.cheekPinches > 0
+      || todayStatsBase.boops + statsDelta.boops > 0
+      || todayStatsBase.feeds + statsDelta.feeds > 0
+      || todayStatsBase.fishingMs + statsDelta.fishingMs > 0
+      || todayStatsBase.focusSessions + statsDelta.focusSessions > 0
+      || todayStatsBase.fishCaught + statsDelta.fishCaught > 0;
+    if (touchedToday) base += 3;
+    const streak = petProfile?.checkinStreak ?? 0;
+    if (streak >= 2) base += Math.min(5, streak);
+    const hour = now.getHours();
+    if (hour >= 23 || hour < 5) base -= 4;
+    base += moodAbsencePenalty;
+    return Math.max(0, Math.min(100, Math.round(base)));
+  }
+
   function saveEmotion(): void {
     try {
       localStorage.setItem('yierbubu.emotion', JSON.stringify({
-        score: emotionScore,
+        v: 2,
+        mood: emotionScore,
+        baseline: moodBaseline,
+        todayGain: moodTodayGain,
+        gainDay: moodGainDay,
+        absencePenalty: moodAbsencePenalty,
         state: emotionState,
         lastTouch: lastInteractionAt,
       }));
@@ -2495,6 +2574,7 @@ async function startBearScene(
     emotionState = next;
     applyEmotion(next);
     speech.mood = next === 'happy' || next === 'excited' ? 'high' : next === 'lonely' || next === 'grumpy' ? 'low' : 'normal';
+    moodBaseline = computeMoodBaseline();
     saveEmotion();
     if (spoken && changed && (next === 'happy' || next === 'excited')) {
       const lines = next === 'excited'
@@ -2504,48 +2584,115 @@ async function startBearScene(
     }
   }
 
-  function feelEmotion(delta: number, spoken = false): void {
-    emotionScore = Math.max(-4, Math.min(8, emotionScore + delta));
-    lastInteractionAt = Date.now();
-    lastEmotionDecayAt = Date.now();
+  /**
+   * 互动对心情的影响：同一类互动 20 分钟内会递减，每天通过互动最多增加 MOOD_DAILY_GAIN_CAP 点；
+   * 超开心需要较高的常态基线 + 当天的持续互动共同达成。
+   */
+  function feelEmotion(points: number, spoken = false, action = 'general'): void {
+    const now = Date.now();
+    lastInteractionAt = now;
+    if (points < 0) {
+      emotionScore = clampMoodScore(emotionScore + points);
+    } else if (points > 0) {
+      // 被陪伴能慢慢缓解久别带来的低落。
+      if (moodAbsencePenalty < 0) {
+        moodAbsencePenalty = Math.min(0, moodAbsencePenalty + Math.max(2, Math.round(points / 2)));
+      }
+      const today = localDayNumber();
+      if (moodGainDay !== today) {
+        moodGainDay = today;
+        moodTodayGain = 0;
+        moodActionLog = {};
+      }
+      const recent = (moodActionLog[action] ?? []).filter((time) => now - time < 20 * 60_000);
+      const factor = 1 / (1 + 0.55 * recent.length);
+      let gain = Math.max(1, Math.round(points * factor));
+      gain = Math.min(gain, Math.max(0, MOOD_DAILY_GAIN_CAP - moodTodayGain));
+      if (gain > 0) {
+        moodTodayGain += gain;
+        emotionScore = clampMoodScore(emotionScore + gain);
+      }
+      recent.push(now);
+      moodActionLog[action] = recent.slice(-16);
+    }
     updateEmotion(spoken);
   }
 
   function initEmotion(): void {
     const debugEmotion = new URLSearchParams(location.search).get('emotion');
     if (debugEmotion && ['normal', 'happy', 'excited', 'lonely', 'grumpy'].includes(debugEmotion)) {
-      emotionScore = debugEmotion === 'excited' ? 7 : debugEmotion === 'happy' ? 4 : debugEmotion === 'lonely' ? -1 : debugEmotion === 'grumpy' ? -3 : 1;
-      lastEmotionDecayAt = Date.now();
+      emotionScore = debugEmotion === 'excited' ? 90 : debugEmotion === 'happy' ? 74 : debugEmotion === 'lonely' ? 20 : debugEmotion === 'grumpy' ? 8 : 40;
+      moodBaseline = computeMoodBaseline();
+      lastMoodTickAt = Date.now();
       updateEmotion(false);
       return;
     }
-    try {
-      const raw = localStorage.getItem('yierbubu.emotion');
-      if (raw) {
-        const data = JSON.parse(raw) as { score?: number; lastTouch?: number };
-        emotionScore = Math.max(-4, Math.min(8, Number(data.score) || 0));
-        lastInteractionAt = Number(data.lastTouch) || Date.now();
-        // 久别重逢才降心情：半天回到平静，一整天以上有点孤单，三天以上闹别扭。
-        const hoursAway = (Date.now() - lastInteractionAt) / 3_600_000;
-        if (hoursAway >= 72) emotionScore = Math.min(emotionScore, -3);
-        else if (hoursAway >= 24) emotionScore = Math.min(emotionScore, -1);
-        else if (hoursAway >= 12) emotionScore = Math.min(emotionScore, 2);
+    const stored = parseStoredMood(localStorage.getItem('yierbubu.emotion'));
+    const today = localDayNumber();
+    if (stored) {
+      emotionScore = stored.mood;
+      lastInteractionAt = stored.lastTouch ?? Date.now();
+      moodTodayGain = stored.gainDay === today ? stored.todayGain : 0;
+      moodGainDay = today;
+      moodAbsencePenalty = stored.absencePenalty;
+      // 久别重逢：按离开时长追加低落（最多 -14），过后靠日常互动慢慢缓解。
+      const hoursAway = (Date.now() - lastInteractionAt) / 3_600_000;
+      const awayPenalty = hoursAway >= 72 ? -14 : hoursAway >= 24 ? -9 : hoursAway >= 12 ? -4 : 0;
+      moodAbsencePenalty = Math.max(-14, Math.min(moodAbsencePenalty, awayPenalty));
+      if (awayPenalty < 0) {
+        moodBaseline = computeMoodBaseline();
+        emotionScore = Math.min(emotionScore, clampMoodScore(moodBaseline + Math.min(4, Math.ceil(Math.abs(awayPenalty) / 3))));
       }
-    } catch { /* ignore */ }
-    lastEmotionDecayAt = Date.now();
+    } else {
+      emotionScore = 40;
+      moodAbsencePenalty = 0;
+    }
+    lastMoodTickAt = Date.now();
+    moodDropMinutes = 0;
+    moodRecoverMinutes = 0;
     updateEmotion(false);
   }
 
-  /** 安静陪伴时心情只会从开心慢慢回落到平静，不会越坐越差。 */
+  /** 心情随时间向常态基线靠拢：高于基线时每 10 分钟回落，低于基线时每 20 分钟恢复。 */
   function decayEmotion(): void {
     const now = Date.now();
-    const intervals = Math.floor((now - lastEmotionDecayAt) / (45 * 60_000));
-    if (intervals <= 0) return;
-    lastEmotionDecayAt = now;
-    if (now - lastInteractionAt < 45 * 60_000) return;
-    if (emotionScore <= 0) return;
-    emotionScore = Math.max(0, emotionScore - intervals);
-    updateEmotion(false);
+    const today = localDayNumber();
+    if (moodGainDay !== today) {
+      moodGainDay = today;
+      moodTodayGain = 0;
+      moodActionLog = {};
+    }
+    const elapsedMinutes = (now - lastMoodTickAt) / 60_000;
+    if (elapsedMinutes < 1) return;
+    lastMoodTickAt = now;
+    moodBaseline = computeMoodBaseline();
+    let changed = false;
+    if (emotionScore > moodBaseline) {
+      if (now - lastInteractionAt >= 10 * 60_000) {
+        moodDropMinutes += elapsedMinutes;
+        while (moodDropMinutes >= 10 && emotionScore > moodBaseline) {
+          moodDropMinutes -= 10;
+          const drop = Math.max(1, Math.ceil((emotionScore - moodBaseline) / 12));
+          emotionScore = clampMoodScore(emotionScore - drop);
+          changed = true;
+        }
+      } else {
+        moodDropMinutes = 0;
+      }
+    } else {
+      moodDropMinutes = 0;
+    }
+    if (emotionScore < moodBaseline) {
+      moodRecoverMinutes += elapsedMinutes;
+      while (moodRecoverMinutes >= 20 && emotionScore < moodBaseline) {
+        moodRecoverMinutes -= 20;
+        emotionScore = clampMoodScore(Math.min(moodBaseline, emotionScore + 1));
+        changed = true;
+      }
+    } else {
+      moodRecoverMinutes = 0;
+    }
+    if (changed) updateEmotion(false);
   }
 
   function chatter(): void {
@@ -2629,7 +2776,7 @@ async function startBearScene(
       '按中键是想要新标签页吗？',
       '中间那个滚轮也能按呀，学到了',
     ]), 2_400);
-    feelEmotion(1);
+    feelEmotion(1, false, 'middle');
     spawnHeart();
   }
 
@@ -2688,8 +2835,8 @@ async function startBearScene(
       keys: '50 下敲完啦，小事件完成！+2 亲密度',
     };
     speech.sayText(doneLines[event.kind], 3_200);
-    spawnFloatText('小事件完成 +2 ♥');
-    feelEmotion(2);
+    spawnFloatText('小事件完成 +4 ♥');
+    feelEmotion(5, false, 'event');
     for (let i = 0; i < 4; i += 1) window.setTimeout(spawnHeart, i * 80);
     if (tauri) {
       void tauri.core.invoke<PetProfile>('record_care', { todayDay: today, action: 'event' })
@@ -2900,8 +3047,8 @@ async function startBearScene(
     statsDelta.focusSessions += 1;
     flushStats();
     speech.say('focusDone', { force: true, durationMs: 3_000 });
-    feelEmotion(3, true);
-    spawnFloatText('专注完成 +5 ♥');
+    feelEmotion(10, true, 'focus');
+    spawnFloatText('专注完成 +10 ♥');
     playDing();
     for (let i = 0; i < 8; i += 1) window.setTimeout(spawnHeart, i * 90);
     focusTotal += 1;
@@ -2981,7 +3128,7 @@ async function startBearScene(
     playKnockSound(auto);
     const species = pickFishSpecies();
     markFishCaught(species.id);
-    feelEmotion(species.rare ? 2 : 1);
+    feelEmotion(species.rare ? 2 : 1, false, 'fish');
     progressDailyEvent('catch');
     const catchLines: Record<string, readonly string[]> = {
       small: ['小鱼上钩啦！', '又一条小鱼，再来！', '嘿嘿，小鱼别跑'],
@@ -3020,7 +3167,7 @@ async function startBearScene(
     if (recentBoops.length >= 5) {
       recentBoops.length = 0;
       speech.sayText('别戳啦！再戳我要闹别扭了', 2_600);
-      feelEmotion(-1);
+      feelEmotion(-3, false, 'boop');
       applyEmotion('grumpy');
       window.setTimeout(() => updateEmotion(false), 1_600);
       return;
@@ -3031,7 +3178,7 @@ async function startBearScene(
     } else {
       speech.say(reason, { force: true });
     }
-    feelEmotion(1);
+    feelEmotion(2, false, 'boop');
     progressDailyEvent('boop');
     spawnHeart();
     if (tauri) {
@@ -3061,7 +3208,7 @@ async function startBearScene(
         ? ['（小声）呼噜呼噜…', '（悄悄眯起眼）再摸一会儿…', '（小声）呼噜…好舒服']
         : ['呼噜呼噜…', '呼噜呼噜…好舒服', '呜…眼睛都要眯起来了', '再摸一会儿嘛，好惬意'];
       speech.sayText(pickLine(lines), 2_600);
-      feelEmotion(1);
+      feelEmotion(2, false, 'purr');
     }, 1_300);
   }
 
@@ -3229,7 +3376,7 @@ async function startBearScene(
         }
         startRubPurr();
         progressDailyEvent('headRuby');
-        feelEmotion(1);
+        feelEmotion(2, false, 'headRub');
         statsDelta.headRubs += 1;
         lifetime.headRubs += 1;
         if (lifetime.headRubs >= badgeGoals.headRubMaster) unlockBadge('headRubMaster');
@@ -3457,6 +3604,7 @@ async function startBearScene(
     void petWindow.listen<string>('pet-interact', ({ payload }) => {
       if (payload === 'tea' || payload === 'boba' || payload === 'noodle' || payload === 'drumstick') feedPet(payload);
       if (isShortIdle(payload)) triggerInteraction(payload);
+      if (payload === 'spank' || payload === 'hugSpin' || payload === 'ride') triggerDuoAction(payload);
     });
     void petWindow.listen('pet-exit', () => {
       if (exitStartedAt !== null) return;
@@ -3469,6 +3617,7 @@ async function startBearScene(
       clearKeyProjections();
       clearMouseClickEffects();
       characterSwitch = null;
+      duoAction = null;
       switchHandoffPinged = false;
       exitStartedAt = performance.now();
       speech.say('quit', { force: true, durationMs: 2_400 });
@@ -3515,7 +3664,7 @@ async function startBearScene(
     // updateIdleScene paints an active idle animation itself.
     if (!activeIdle || exitStartedAt !== null) render();
     updateIdleScene();
-    if (characterSwitch || idleExit || pendingSleep || exitStartedAt !== null) scheduleMotion();
+    if (characterSwitch || idleExit || pendingSleep || exitStartedAt !== null || duoAction !== null) scheduleMotion();
   }
   document.addEventListener('visibilitychange', () => {
     const alreadyShown = nativeReveal && !document.hidden;
