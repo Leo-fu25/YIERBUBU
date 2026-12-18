@@ -123,6 +123,7 @@ struct Preferences {
     fish_auto: bool,
     tone: String,
     seasonal_ambience: bool,
+    random_stickers: bool,
 }
 
 /// 自定义配色：毛色/腮红/键帽/投影光柱，其余颜色由主色派生。
@@ -177,6 +178,7 @@ impl Default for Preferences {
             fish_auto: false,
             tone: "default".into(),
             seasonal_ambience: true,
+            random_stickers: true,
         }
     }
 }
@@ -204,6 +206,7 @@ pub enum PreferenceChange {
     FishAuto(bool),
     Tone(String),
     SeasonalAmbience(bool),
+    RandomStickers(bool),
     #[cfg(target_os = "macos")]
     OverFullscreen(bool),
 }
@@ -1118,6 +1121,7 @@ pub fn set_pet_preference(
             | PreferenceChange::FishAuto(_)
             | PreferenceChange::Tone(_)
             | PreferenceChange::SeasonalAmbience(_)
+            | PreferenceChange::RandomStickers(_)
     );
     let deferred_save = matches!(
         &change,
@@ -1222,6 +1226,7 @@ pub fn set_pet_preference(
         PreferenceChange::FishSound(value) => file.saved.preferences.fish_sound = value,
         PreferenceChange::FishAuto(value) => file.saved.preferences.fish_auto = value,
         PreferenceChange::SeasonalAmbience(value) => file.saved.preferences.seasonal_ambience = value,
+        PreferenceChange::RandomStickers(value) => file.saved.preferences.random_stickers = value,
         PreferenceChange::Tone(value) => {
             file.saved.preferences.tone = match value.as_str() {
                 "roast" | "gentle" | "tsundere" => value,

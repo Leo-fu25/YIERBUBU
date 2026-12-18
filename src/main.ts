@@ -564,6 +564,7 @@ async function startBearScene(
   let preferredAccessory = 'none';
   let appliedAccessory = 'none';
   let seasonalAmbienceEnabled = true;
+  let randomStickersEnabled = true;
   let offworkStartedAt: number | null = null;
   let offworkTimer: number | undefined;
   let lastAmbienceDay = localDayNumber();
@@ -726,6 +727,7 @@ async function startBearScene(
       speech.setTone(settings.preferences.tone ?? 'default');
       applyTheme(settings.preferences.theme);
       seasonalAmbienceEnabled = settings.preferences.seasonalAmbience !== false;
+      randomStickersEnabled = settings.preferences.randomStickers !== false;
       populateAmbience(ambienceLayer, reducedMotion.matches, seasonalAmbienceEnabled);
       preferredAccessory = settings.preferences.accessory ?? 'none';
       syncAccessory();
@@ -1061,7 +1063,7 @@ async function startBearScene(
   function nextIdleWaitMs(now: number): number {
     const base = Math.min(lastActivityAt + idleDelayMs, nextShortIdleAt()) - now;
     const stickerWait = nextStickerWaitMs(
-      stickerScheduler, now, lastActivityAt, isFocusActive() || pendingSleep || idleExit !== null,
+      stickerScheduler, now, lastActivityAt, !randomStickersEnabled || isFocusActive() || pendingSleep || idleExit !== null,
     );
     return Math.min(base, stickerWait);
   }
@@ -1712,7 +1714,7 @@ async function startBearScene(
   function triggerSticker(id: StickerId, auto = false): void {
     if (exitStartedAt !== null || characterSwitch || stickerPlayback || entranceStartedAt !== null || isHidden()) return;
     if (!isStickerId(id)) return;
-    if (auto && (activeIdle !== null || idleExit !== null || pendingSleep || isFocusActive()
+    if (auto && (!randomStickersEnabled || activeIdle !== null || idleExit !== null || pendingSleep || isFocusActive()
       || isManualInteractionActive() || restReminder !== null)) return;
     if (!isStickerReady(id)) {
       void preloadSticker(id).then(() => {
@@ -1784,7 +1786,7 @@ async function startBearScene(
       armIdleTimer(now, 300);
       return;
     }
-    const stickerEligible = activeIdle === null && !pendingSleep && !idleExit && !isFocusActive() && restReminder === null;
+    const stickerEligible = randomStickersEnabled && activeIdle === null && !pendingSleep && !idleExit && !isFocusActive() && restReminder === null;
     if (isIdleStickerDue(stickerScheduler, now, lastActivityAt, stickerEligible)) {
       const id = pickIdleSticker(stickerScheduler, now, STICKER_IDS);
       if (id) {
@@ -2686,12 +2688,20 @@ async function startBearScene(
     const hour = new Date().getHours();
     const todayKeys = todayStatsBase.keys + statsDelta.keys;
     const options: string[] = [];
-    if (emotionState === 'lonely' || emotionState === 'grumpy') options.push('理理我嘛…', '摸摸我的头好不好', '有点想你了');
+    if (emotionState === 'lonely' || emotionState === 'grumpy') options.push('理理我嘛…', '摸摸我的头好不好', '有点想你了', '再不理我就要闹别扭了', '忙完记得看我一眼');
+    if (emotionState === 'happy' || emotionState === 'excited') options.push('今天心情超好！', '和你待在一起真开心', '感觉今天做什么都顺');
     if (character === '一二') {
-      options.push('不知道布布现在在干嘛', '换班的时候要和布布击掌', '布布说摸鱼要叫上她', '布布刚才还问我你今天累不累');
+      options.push('不知道布布现在在干嘛', '换班的时候要和布布击掌', '布布说摸鱼要叫上她', '布布刚才还问我你今天累不累', '要不要点开互动看看我和布布的新表情？', '布布说她最近又学会了好多表情');
     } else {
-      options.push('一二是不是又在偷偷补妆', '换班的时候要和一二击掌', '不知道一二有没有想我', '一二说她刚才偷偷夸你了');
+      options.push('一二是不是又在偷偷补妆', '换班的时候要和一二击掌', '不知道一二有没有想我', '一二说她刚才偷偷夸你了', '要不要点开互动看看我和一二的新表情？', '一二说她最近攒了好多表情包');
     }
+    const level = levelFor(petProfile?.intimacy ?? 0);
+    if (level.level >= 2) options.push(`我们现在是「${level.name}」关系啦～`, `已经 Lv.${level.level}「${level.name}」了，继续一起加油`);
+    const streakNow = petProfile?.checkinStreak ?? 0;
+    if (streakNow >= 2) options.push(`已经连续陪伴 ${streakNow} 天啦，真不容易`, '明天也要记得来找我哦');
+    if (hour >= 5 && hour < 9) options.push('早上好，今天也要好好吃早饭', '早安～新的一天开始啦');
+    if (hour >= 13 && hour < 17) options.push('下午容易犯困，喝口水提提神', '记得活动一下肩膀和脖子');
+    if (hour >= 22) options.push('夜深了，忙完早点休息吧', '别熬太晚，我会心疼的');
     const favorite = feedFavorite(feedMemory);
     if (favorite) {
       const label = feedLabels[favorite];
@@ -2702,7 +2712,7 @@ async function startBearScene(
     const pendingTodo = firstPendingTodo();
     if (pendingTodo) options.push(`别忘了待办：${pendingTodo}`, `待办「${pendingTodo}」做完了吗？`);
     if (todayKeys > 0) options.push(`今天已经敲了 ${todayKeys} 下键盘啦`, '累了就歇一会儿，我陪着你');
-    if (options.length === 0) options.push('要不要开个番茄钟专注一下？', '我在这儿陪你呢', '记得多喝水哦', '坐久了站起来走走吧');
+    options.push('要不要开个番茄钟专注一下？', '我在这儿陪你呢', '记得多喝水哦', '坐久了站起来走走吧', '你今天喝水了吗？', '鼠标动来动去，是在找什么吗', '偶尔抬头看看远处，眼睛会舒服一点', '累了就靠一会儿，我陪着你');
     speech.sayText(options[Math.floor(Math.random() * options.length)], 3_200);
   }
 
@@ -3488,6 +3498,14 @@ async function startBearScene(
       preferredAccessory = payload.accessory ?? 'none';
       seasonalAmbienceEnabled = payload.seasonalAmbience !== false;
       populateAmbience(ambienceLayer, reducedMotion.matches, seasonalAmbienceEnabled);
+      randomStickersEnabled = payload.randomStickers !== false;
+      if (!randomStickersEnabled && stickerPlayback?.auto) {
+        stickerPlayback = null;
+        updateSceneLabel();
+        render();
+        scheduleMotion();
+      }
+      scheduleIdleTick(performance.now());
       syncAccessory();
       comboEnabled = payload.comboEnabled !== false;
       hourlyChime = payload.hourlyChime !== false;

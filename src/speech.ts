@@ -150,6 +150,16 @@ const bubbleReplies: Record<SpeechTone, readonly string[]> = {
   tsundere: ['哼，我听着呢', '才没有在认真听', '……继续说', '知道了啦', '别以为我在意'],
 };
 
+const extraBubbleReplies: Record<SpeechTone, readonly string[]> = {
+  default: ['嗯？怎么啦', '我听着呢～', '你继续说', '好呀，听你的', '嘿嘿，被你看穿了', '有你在真好'],
+  roast: ['你说得对（大概）', '哦？是吗', '行行行，你赢了', '别自恋了'],
+  gentle: ['嗯，我在呢', '别着急，慢慢来', '辛苦啦，抱抱', '我一直陪着你'],
+  tsundere: ['哼，勉强听听', '才不是想知道呢', '随便你啦', '…继续说'],
+};
+for (const tone of Object.keys(extraBubbleReplies) as SpeechTone[]) {
+  (bubbleReplies[tone] as string[]).push(...extraBubbleReplies[tone]);
+}
+
 /** 心情不同时替换部分台词的语气。 */
 const moodPhrases: Partial<Record<SpeechTrigger, Partial<Record<SpeechMood, readonly string[]>>>> = {
   typing: {
@@ -177,6 +187,60 @@ const moodPhrases: Partial<Record<SpeechTrigger, Partial<Record<SpeechMood, read
     high: ['今天手气真好！', '鱼都往我这儿跳'],
   },
 };
+
+const extraPhrases: Partial<Record<SpeechTrigger, readonly string[]>> = {
+  typing: ['这一行写得真顺', '你专注的时候好帅', '手指别抽筋呀', '要不要歇两分钟再敲', '{name} 打字好有节奏感', '偷偷记下你敲的节奏'],
+  fishing: ['这鱼好像认识我', '鱼漂动了！快看', '再钓一条就收手', '摸鱼也要摸得优雅', '今天的鱼格外肥', '老板要是路过就糟了'],
+  phone: ['这个视频太好笑了…哈哈', '刷到个猫猫视频，停不下来', '不能再看啦，最后一条', '现代人的快乐就是这么简单', '嗯？刚刚看到哪了', '手机比键盘好玩多了…嘘'],
+  sleep: ['就眯五分钟…', '枕头在哪呢…', '呼…别吵我', '梦里也有键盘声', '困得眼睛都睁不开了'],
+  wake: ['刚才梦里在吃大餐', '嗯？到饭点了吗', '我才没有流口水', '谁把我叫醒的…哦是你', '精神恢复！继续陪你'],
+  headRub: ['再揉就要睡着啦', '好舒服…像晒太阳一样', '手法越来越熟练了嘛', '头顶暖乎乎的', '今天就赖着你了'],
+  cheekPinch: ['我的脸是真的软吧', '再捏就不客气了哦', '腮帮子要漏气了', '轻一点，刚补的水', '好啦好啦给你捏一下'],
+  boop: ['你再戳我要反击了', '戳哪里呢，这里是肚子', '哈哈好痒', '每戳一下亲密度可不会涨哦', '一下，两下，三下…够了！'],
+  ear: ['耳朵要立起来了', '再摸我要抖毛了', '那里真的很痒啦', '别、别捏耳尖', '耳朵会记住你的手的'],
+  feed: ['这个味道绝了', '还想再来一份', '谢谢投喂，今天也元气满满', '吃了好吃的就开心', '你吃了吗？别光顾着我', '留着慢慢享受'],
+  wish: ['愿望被你实现了，开心！', '今天的幸运值拉满', '谢谢 {name}，你最好了', '又完成一件小事，真好'],
+  chime: ['起来倒杯水吧', '让眼睛看看远处', '顺便活动一下脖子', '时间过得好快呀', '今天也辛苦了，歇一下'],
+  levelUp: ['我们之间又多了一点默契', 'Lv.{level}！越来越离不开你了', '谢谢你陪我这么久', '感觉心里暖暖的'],
+  catch: ['鱼鱼进桶啦', '今天手气不错嘛', '这条送给 {name}', '钓鱼最开心了', '桶里快装满啦', '下一竿会是什么呢'],
+  focusStart: ['认真模式开启！', '{minutes} 分钟，我们一起加油', '把手机放远一点，开始吧', '我先安静下来陪你'],
+  focusDone: ['这一轮专注结束，真厉害', '起来走两步吧，{name}', '完成专注，奖励自己喝口水', '认真的人最好看'],
+  focusSlack: ['等下再摸鱼，先专心', '我帮你盯着进度呢', '专注结束再一起去玩', '再坚持几分钟就好'],
+};
+for (const [trigger, lines] of Object.entries(extraPhrases)) {
+  (phraseBook[trigger as SpeechTrigger] as string[]).push(...lines as string[]);
+}
+
+const extraMoodPhrases: Partial<Record<SpeechTrigger, Partial<Record<SpeechMood, readonly string[]>>>> = {
+  boop: {
+    low: ['戳吧戳吧，我没什么精神', '嗯…轻点戳'],
+    high: ['再戳我就要笑出声了', '来呀来呀，戳不到～'],
+  },
+  cheekPinch: {
+    low: ['别捏了，脸都垮了', '今天不想被捏…'],
+    high: ['捏吧捏吧，我超开心', '嘿嘿，软不软？'],
+  },
+  levelUp: {
+    low: ['心情有点低，但和你更亲近了', '有你陪我会好起来的'],
+    high: ['心情超好，亲密度也涨啦！', '今天真是太棒了'],
+  },
+  focusStart: {
+    low: ['有点没劲…但陪你专注', '慢慢来吧'],
+    high: ['状态正好，开始专注！', '来得正好，一起冲'],
+  },
+  focusDone: {
+    low: ['完成啦，慢慢来就好', '做完这一轮真不容易'],
+    high: ['太棒了，效率满满！', '我们又赢了一轮！'],
+  },
+};
+for (const [trigger, moods] of Object.entries(extraMoodPhrases)) {
+  const target = moodPhrases[trigger as SpeechTrigger] ?? {};
+  for (const mood of Object.keys(moods) as SpeechMood[]) {
+    const existing = target[mood] ?? [];
+    target[mood] = [...existing, ...(moods[mood] ?? [])];
+  }
+  moodPhrases[trigger as SpeechTrigger] = target;
+}
 
 const birthdayPhrases = [
   '生日快乐，{name}！',
@@ -222,10 +286,15 @@ const weekdayGreetings: Partial<Record<number, readonly string[]>> = {
   6: ['周六快乐，{name}', '周末也要好好休息', '今天不用早起，真幸福'],
 };
 
-const rareGreetings = ['今天也很想你', '偷偷告诉你，我最喜欢你', '有你在，敲键盘也不无聊'];
+const rareGreetings = ['今天也很想你', '偷偷告诉你，我最喜欢你', '有你在，敲键盘也不无聊', '你一出现，屏幕都变亮了', '今天也想多黏你一会儿', '和你待在一起的时间过得最快'];
 const rareRub = ['其实我一直在等你摸头', '嘿嘿，最喜欢你了', '再摸一会儿也不是不行'];
 
 type PartnerCharacter = '一二' | '布布';
+
+const partnerGreetings: Record<PartnerCharacter, readonly string[]> = {
+  一二: ['布布今天有没有偷懒呀？', '刚和布布交班，她让我捎句话：加油！', '布布说你今天看起来很有精神', '不知道布布现在在干嘛，等下换班问问她'],
+  布布: ['一二刚走就念叨你，让我好好陪你', '一二说她等下还要回来检查哦', '一二让我转告你：记得多喝水', '刚和一二交班，她让我对你好一点'],
+};
 
 /** 日常“隔空互动”：一二会念叨布布、布布会念叨一二，按概率混入常规台词。 */
 const partnerLines: Partial<Record<SpeechTrigger, Record<PartnerCharacter, readonly string[]>>> = {
@@ -295,8 +364,27 @@ const partnerLines: Partial<Record<SpeechTrigger, Record<PartnerCharacter, reado
   },
 };
 
+const extraPartnerLines: Partial<Record<SpeechTrigger, Record<PartnerCharacter, readonly string[]>>> = {
+  feed: {
+    一二: ['布布说她那份呢？', '布布也馋了，给她留一口', '布布说吃独食会变胖…才怪'],
+    布布: ['一二说她也要！', '给一留一口吧', '一二说她闻着味就来了'],
+  },
+  catch: {
+    一二: ['这条鱼要不要分给布布', '布布说她钓的比我大…真的吗', '嘘，别让布布知道我在偷钓'],
+    布布: ['一二说她也要来钓', '这条比一二上次那条大', '一二肯定又要羡慕了'],
+  },
+};
+for (const [trigger, byCharacter] of Object.entries(extraPartnerLines)) {
+  const key = trigger as SpeechTrigger;
+  const existing = partnerLines[key] ?? { 一二: [], 布布: [] };
+  partnerLines[key] = {
+    一二: [...(existing.一二 ?? []), ...byCharacter.一二],
+    布布: [...(existing.布布 ?? []), ...byCharacter.布布],
+  };
+}
+
 /** 概率触发隔空互动台词的机会。 */
-const partnerChance = 0.24;
+const partnerChance = 0.28;
 
 const globalCooldownMs = 4_200;
 const triggerCooldowns: Partial<Record<SpeechTrigger, number>> = {
@@ -475,6 +563,7 @@ export class Speech {
     }
     const weekdayPhrases = weekdayGreetings[now.getDay()];
     if (weekdayPhrases) return pick(weekdayPhrases);
+    if (Math.random() < 0.16) return pick(partnerGreetings[this.character]);
     if (this.tone !== 'default') {
       const toned = tonePhrases[this.tone].greeting;
       if (toned && toned.length > 0) return pick(toned);

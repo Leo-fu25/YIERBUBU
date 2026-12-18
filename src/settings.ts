@@ -365,6 +365,8 @@ function preferenceFor(input: EventTarget | null): PreferenceChange | undefined 
       return { kind: 'fishAuto', value: input.checked };
     case 'seasonalAmbience':
       return { kind: 'seasonalAmbience', value: input.checked };
+    case 'randomStickers':
+      return { kind: 'randomStickers', value: input.checked };
     case 'tone':
       return { kind: 'tone', value: input.value };
   }
