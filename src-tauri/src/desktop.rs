@@ -450,6 +450,8 @@ struct PetMenuAnchor {
     anchor_x: f64,
     anchor_y: f64,
     area: Option<(f64, f64, f64, f64)>,
+    /// 桌宠窗口在物理屏幕坐标里的矩形 (left, top, right, bottom)，用于让菜单避开桌宠。
+    pet: Option<(f64, f64, f64, f64)>,
     #[cfg(windows)]
     min_ratio: f64,
 }
@@ -462,25 +464,61 @@ impl PetMenuAnchor {
         height: f64,
         root_width: f64,
         root_height: f64,
+        margin_x: f64,
         margin_y: f64,
         fallback_expand: bool,
     ) -> (f64, f64, bool, bool) {
-        if let Some((start_x, start_y, span_w, span_h)) = self.area {
-            let (left, expand_left) =
-                place_menu_horizontal(self.anchor_x, width, root_width, start_x, span_w);
-            let end_y = start_y + span_h;
-            // 根菜单需要放在光标上方时，窗口底边贴住光标，同时由前端把根面板贴到窗口底部，
-            // 避免为子菜单预留的透明高度把可见的根菜单推到屏幕上方。
-            let expand_up = self.anchor_y + margin_y + root_height > end_y;
-            let top = if expand_up {
-                (self.anchor_y - height).clamp(start_y, (end_y - height).max(start_y))
-            } else {
-                (self.anchor_y - margin_y).clamp(start_y, (end_y - height).max(start_y))
-            };
-            (left, top, expand_left, expand_up)
-        } else {
-            (self.anchor_x, self.anchor_y, fallback_expand, false)
+        let Some((start_x, start_y, span_w, span_h)) = self.area else {
+            return (self.anchor_x, self.anchor_y, fallback_expand, false);
+        };
+        let end_x = start_x + span_w;
+        let end_y = start_y + span_h;
+        let panel_w = (root_width - 2.0 * margin_x).max(1.0);
+        let panel_h = (root_height - 2.0 * margin_y).max(1.0);
+        let gap = margin_y.max(6.0);
+        let horizontal_at_anchor = || {
+            place_menu_horizontal(self.anchor_x, width, root_width, start_x, span_w)
+        };
+
+        // 优先把可见的根菜单放到桌宠窗口外侧，避免菜单盖住桌宠的脸和按键。
+        if let Some((pet_left, pet_top, pet_right, pet_bottom)) = self.pet {
+            if pet_top - gap - start_y >= panel_h {
+                // 桌宠上方放得下：根菜单底边贴桌宠窗口上沿，窗口其余透明区域向上延伸。
+                let (left, expand_left) = horizontal_at_anchor();
+                let top = pet_top - gap + margin_y - height;
+                return (left, top, expand_left, true);
+            }
+            if end_y - pet_bottom >= gap + panel_h && pet_bottom + gap - margin_y + height <= end_y {
+                // 上方不够但下方完整放得下：根菜单顶边贴桌宠窗口下沿。
+                let (left, expand_left) = horizontal_at_anchor();
+                let top = pet_bottom + gap - margin_y;
+                return (left, top, expand_left, false);
+            }
+            if pet_left - gap - panel_w >= start_x {
+                // 放在桌宠左侧，根菜单右边缘贴桌宠窗口左沿。
+                let left = pet_left - gap + margin_x - width;
+                let root_bottom = pet_bottom.clamp(start_y + panel_h + margin_y, end_y - margin_y);
+                let top = root_bottom + margin_y - height;
+                return (left, top, true, true);
+            }
+            if end_x - pet_right >= gap + panel_w {
+                // 放在桌宠右侧，根菜单左边缘贴桌宠窗口右沿。
+                let left = pet_right + gap - margin_x;
+                let root_bottom = pet_bottom.clamp(start_y + panel_h + margin_y, end_y - margin_y);
+                let top = root_bottom + margin_y - height;
+                return (left, top, false, true);
+            }
         }
+
+        // 兜底：桌宠几乎占满屏幕时沿用光标锚点逻辑。
+        let (left, expand_left) = horizontal_at_anchor();
+        let expand_up = self.anchor_y + margin_y + root_height > end_y;
+        let top = if expand_up {
+            (self.anchor_y - height).clamp(start_y, (end_y - height).max(start_y))
+        } else {
+            (self.anchor_y - margin_y).clamp(start_y, (end_y - height).max(start_y))
+        };
+        (left, top, expand_left, expand_up)
     }
 }
 
@@ -2465,6 +2503,11 @@ fn show_pet_menu(
     let desktop = app.state::<Desktop>();
     let _guard = desktop.pet_menu_window.lock().unwrap();
 
+    let pet_rect = window.inner_position().ok().zip(window.inner_size().ok()).map(|(pos, size)| {
+        let left = f64::from(pos.x);
+        let top = f64::from(pos.y);
+        (left, top, left + f64::from(size.width), top + f64::from(size.height))
+    });
     let scale = window.scale_factor()?;
     // Windows locates monitors in physical pixels; CoreGraphics uses screen points.
     #[cfg(windows)]
@@ -2506,6 +2549,7 @@ fn show_pet_menu(
         anchor_x: point.x,
         anchor_y: point.y,
         area: None,
+        pet: pet_rect,
         #[cfg(windows)]
         min_ratio: scale,
     };
@@ -2548,7 +2592,7 @@ fn show_pet_menu(
         // 防止多屏/缩放下点击点落到工作区外，把菜单钉到屏幕角落。
         anchor.anchor_x = anchor.anchor_x.clamp(start.x, (start.x + span.width - 1.0).max(start.x));
         anchor.anchor_y = anchor.anchor_y.clamp(start.y, (start.y + span.height - 1.0).max(start.y));
-        anchor.place(width, height, root_width, height * 0.35, 0.0, false)
+        anchor.place(width, height, root_width, height * 0.35, 0.0, 0.0, false)
     } else {
         (point.x, point.y, false, false)
     };
@@ -2688,13 +2732,15 @@ fn apply_pet_menu_fit(
     ) else {
         return Ok(PetMenuLayout { expand_left: fallback_expand, expand_up: fallback_up });
     };
+    let ratio_x = if width > 0.0 { target_w / width } else { 1.0 };
     let ratio_y = if height > 0.0 { target_h / height } else { 1.0 };
     let target_root_h = (root_height * ratio_y).ceil().min(target_h);
+    let margin_x = 5.0 * ratio_x;
     let margin_y = 5.0 * ratio_y;
 
     let (target_pos, expand_left, expand_up) = if let Some(anchor) = anchor {
         let (left, top, expand_left, expand_up) =
-            anchor.place(target_w, target_h, target_root_w, target_root_h, margin_y, fallback_expand);
+            anchor.place(target_w, target_h, target_root_w, target_root_h, margin_x, margin_y, fallback_expand);
         (Some((left, top)), expand_left, expand_up)
     } else {
         (None, fallback_expand, fallback_up)
