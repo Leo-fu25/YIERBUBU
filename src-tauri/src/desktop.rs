@@ -461,15 +461,25 @@ impl PetMenuAnchor {
         width: f64,
         height: f64,
         root_width: f64,
+        root_height: f64,
+        margin_y: f64,
         fallback_expand: bool,
-    ) -> (f64, f64, bool) {
+    ) -> (f64, f64, bool, bool) {
         if let Some((start_x, start_y, span_w, span_h)) = self.area {
             let (left, expand_left) =
                 place_menu_horizontal(self.anchor_x, width, root_width, start_x, span_w);
-            let top = fit_menu_axis(self.anchor_y, height, start_y, span_h);
-            (left, top, expand_left)
+            let end_y = start_y + span_h;
+            // 根菜单需要放在光标上方时，窗口底边贴住光标，同时由前端把根面板贴到窗口底部，
+            // 避免为子菜单预留的透明高度把可见的根菜单推到屏幕上方。
+            let expand_up = self.anchor_y + margin_y + root_height > end_y;
+            let top = if expand_up {
+                (self.anchor_y - height).clamp(start_y, (end_y - height).max(start_y))
+            } else {
+                (self.anchor_y - margin_y).clamp(start_y, (end_y - height).max(start_y))
+            };
+            (left, top, expand_left, expand_up)
         } else {
-            (self.anchor_x, self.anchor_y, fallback_expand)
+            (self.anchor_x, self.anchor_y, fallback_expand, false)
         }
     }
 }
@@ -498,6 +508,7 @@ pub struct Desktop {
     pet_menu_layout_seq: AtomicU64,
     #[cfg(any(windows, target_os = "macos"))]
     pet_menu_expand_left: AtomicBool,
+    pet_menu_expand_up: AtomicBool,
     #[cfg(any(windows, target_os = "macos"))]
     pet_menu_focused: AtomicBool,
     #[cfg(target_os = "linux")]
@@ -1505,6 +1516,7 @@ pub fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
         pet_menu_layout_seq: AtomicU64::new(0),
         #[cfg(any(windows, target_os = "macos"))]
         pet_menu_expand_left: AtomicBool::new(false),
+        pet_menu_expand_up: AtomicBool::new(false),
         #[cfg(any(windows, target_os = "macos"))]
         pet_menu_focused: AtomicBool::new(false),
         #[cfg(target_os = "linux")]
@@ -2500,7 +2512,7 @@ fn show_pet_menu(
     #[cfg(windows)]
     let mut target_size: Option<PhysicalSize<u32>> = None;
 
-    let (left, top, expand_left) = if let Some(monitor) = window
+    let (left, top, expand_left, expand_up) = if let Some(monitor) = window
         .current_monitor()?
         .or(window.monitor_from_point(point.x, point.y)?)
     {
@@ -2536,9 +2548,9 @@ fn show_pet_menu(
         // 防止多屏/缩放下点击点落到工作区外，把菜单钉到屏幕角落。
         anchor.anchor_x = anchor.anchor_x.clamp(start.x, (start.x + span.width - 1.0).max(start.x));
         anchor.anchor_y = anchor.anchor_y.clamp(start.y, (start.y + span.height - 1.0).max(start.y));
-        anchor.place(width, height, root_width, false)
+        anchor.place(width, height, root_width, height * 0.35, 0.0, false)
     } else {
-        (point.x, point.y, false)
+        (point.x, point.y, false, false)
     };
 
     *desktop.pet_menu_anchor.lock().unwrap() = Some(anchor);
@@ -2546,11 +2558,14 @@ fn show_pet_menu(
     desktop
         .pet_menu_expand_left
         .store(expand_left, Ordering::Relaxed);
+    desktop
+        .pet_menu_expand_up
+        .store(expand_up, Ordering::Relaxed);
 
     let menu = if let Some(existing) = app.get_webview_window("pet-menu") {
         // Repositioning a key window doesn't emit a second Focused(true).
         // Keep the first focus event so the next outside click can dismiss it.
-        let _ = existing.emit("pet-menu-layout", expand_left);
+        let _ = existing.emit("pet-menu-layout", PetMenuLayout { expand_left, expand_up });
         existing
     } else {
         desktop.pet_menu_focused.store(false, Ordering::Relaxed);
@@ -2593,10 +2608,11 @@ pub async fn fit_pet_menu(
     width: f64,
     height: f64,
     root_width: f64,
+    root_height: f64,
     viewport_width: f64,
     viewport_height: f64,
     layout_seq: u64,
-) -> Result<bool, String> {
+) -> Result<PetMenuLayout, String> {
     if window.label() != "pet-menu" {
         return Err("请从桌宠菜单调整尺寸".into());
     }
@@ -2606,6 +2622,7 @@ pub async fn fit_pet_menu(
             width,
             height,
             root_width,
+            root_height,
             viewport_width,
             viewport_height,
             layout_seq,
@@ -2622,10 +2639,11 @@ fn apply_pet_menu_fit(
     width: f64,
     height: f64,
     root_width: f64,
+    root_height: f64,
     viewport_width: f64,
     viewport_height: f64,
     layout_seq: u64,
-) -> tauri::Result<bool> {
+) -> tauri::Result<PetMenuLayout> {
     #[cfg(target_os = "macos")]
     use tauri::LogicalPosition;
     #[cfg(windows)]
@@ -2636,8 +2654,9 @@ fn apply_pet_menu_fit(
     let _guard = desktop.pet_menu_window.lock().unwrap();
 
     let fallback_expand = desktop.pet_menu_expand_left.load(Ordering::Relaxed);
+    let fallback_up = desktop.pet_menu_expand_up.load(Ordering::Relaxed);
     if desktop.pet_menu_layout_seq.load(Ordering::Relaxed) != layout_seq {
-        return Ok(fallback_expand);
+        return Ok(PetMenuLayout { expand_left: fallback_expand, expand_up: fallback_up });
     }
 
     let anchor = *desktop.pet_menu_anchor.lock().unwrap();
@@ -2667,21 +2686,27 @@ fn apply_pet_menu_fit(
         min_ratio,
         max_native,
     ) else {
-        return Ok(fallback_expand);
+        return Ok(PetMenuLayout { expand_left: fallback_expand, expand_up: fallback_up });
     };
+    let ratio_y = if height > 0.0 { target_h / height } else { 1.0 };
+    let target_root_h = (root_height * ratio_y).ceil().min(target_h);
+    let margin_y = 5.0 * ratio_y;
 
-    let (target_pos, expand_left) = if let Some(anchor) = anchor {
-        let (left, top, expand_left) =
-            anchor.place(target_w, target_h, target_root_w, fallback_expand);
-        (Some((left, top)), expand_left)
+    let (target_pos, expand_left, expand_up) = if let Some(anchor) = anchor {
+        let (left, top, expand_left, expand_up) =
+            anchor.place(target_w, target_h, target_root_w, target_root_h, margin_y, fallback_expand);
+        (Some((left, top)), expand_left, expand_up)
     } else {
-        (None, fallback_expand)
+        (None, fallback_expand, fallback_up)
     };
 
     desktop.pet_menu_layout_seq.fetch_add(1, Ordering::Relaxed);
     desktop
         .pet_menu_expand_left
         .store(expand_left, Ordering::Relaxed);
+    desktop
+        .pet_menu_expand_up
+        .store(expand_up, Ordering::Relaxed);
 
     #[cfg(windows)]
     {
@@ -2701,7 +2726,7 @@ fn apply_pet_menu_fit(
         }
     }
 
-    Ok(expand_left)
+    Ok(PetMenuLayout { expand_left, expand_up })
 }
 
 #[cfg(any(windows, target_os = "macos"))]
@@ -2768,12 +2793,21 @@ fn fit_menu_axis(anchor: f64, size: f64, start: f64, span: f64) -> f64 {
 }
 
 #[cfg(any(windows, target_os = "macos"))]
+#[derive(Clone, Copy, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PetMenuLayout {
+    expand_left: bool,
+    expand_up: bool,
+}
+
+#[cfg(any(windows, target_os = "macos"))]
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PetMenuState {
     paused: bool,
     character: Character,
     expand_left: bool,
+    expand_up: bool,
     layout_seq: u64,
 }
 
@@ -2784,6 +2818,7 @@ pub fn pet_menu_state(desktop: State<'_, Desktop>) -> PetMenuState {
         paused: desktop.paused.load(Ordering::Relaxed),
         character: desktop.file.lock().unwrap().saved.preferences.character,
         expand_left: desktop.pet_menu_expand_left.load(Ordering::Relaxed),
+        expand_up: desktop.pet_menu_expand_up.load(Ordering::Relaxed),
         layout_seq: desktop.pet_menu_layout_seq.load(Ordering::Relaxed),
     }
 }

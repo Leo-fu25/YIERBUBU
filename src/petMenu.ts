@@ -7,7 +7,13 @@ interface PetMenuState {
   paused: boolean;
   character: Character;
   expandLeft?: boolean;
+  expandUp?: boolean;
   layoutSeq?: number;
+}
+
+interface PetMenuLayout {
+  expandLeft: boolean;
+  expandUp: boolean;
 }
 
 type MenuActionPayload = string | { interact: string } | { sticker: string };
@@ -56,6 +62,7 @@ const switchCategoryDelayMs = 90;
 
 interface MenuLayoutMetrics {
   rootWidth: number;
+  rootHeight: number;
   level2Width: number;
   level3Width: number;
   width: number;
@@ -70,6 +77,7 @@ let refreshInFlight: Promise<void> | null = null;
 let refreshQueued = false;
 let lastMetrics: MenuLayoutMetrics = {
   rootWidth: 170,
+  rootHeight: 250,
   level2Width: 112,
   level3Width: 126,
   width: 426,
@@ -121,6 +129,7 @@ function measureCurrentMetrics(naturalHeight = true): MenuLayoutMetrics {
   const height = stageMargin * 2 + Math.max(root.height, level2.height, level3Height);
   return {
     rootWidth: root.width,
+    rootHeight: root.height,
     level2Width: level2.width,
     level3Width,
     width,
@@ -272,9 +281,10 @@ function applyCharacter(character: Character) {
   }
 }
 
-function applyExpand(left: boolean) {
+function applyExpand(left: boolean, up: boolean) {
   expandLeft = left;
   document.documentElement.dataset.expand = left ? 'left' : 'right';
+  document.documentElement.dataset.expandY = up ? 'up' : 'down';
 }
 
 let closing = false;
@@ -291,23 +301,24 @@ async function syncWindowSize(metrics: MenuLayoutMetrics, layoutSeq: number): Pr
   ) {
     return false;
   }
-  const adjustedExpandLeft = await tauri!.core.invoke<boolean>('fit_pet_menu', {
+  const layout = await tauri!.core.invoke<PetMenuLayout>('fit_pet_menu', {
     width: metrics.width,
     height: metrics.height,
     rootWidth: metrics.rootWidth + stageMargin * 2,
+    rootHeight: metrics.rootHeight + stageMargin * 2,
     viewportWidth,
     viewportHeight,
     layoutSeq,
   });
-  applyExpand(adjustedExpandLeft);
+  applyExpand(layout.expandLeft, layout.expandUp);
   applyPanelOffsets(metrics);
   return true;
 }
 
 async function runRefreshPass(): Promise<boolean> {
-  const { paused, character, expandLeft: left, layoutSeq = 0 } = await tauri!.core.invoke<PetMenuState>('pet_menu_state');
+  const { paused, character, expandLeft: left, expandUp: up, layoutSeq = 0 } = await tauri!.core.invoke<PetMenuState>('pet_menu_state');
   applyCharacter(character);
-  if (left !== undefined) applyExpand(left);
+  if (left !== undefined) applyExpand(left, up ?? false);
   pause.textContent = paused ? '恢复键鼠响应' : '暂停键鼠响应';
   pause.dataset.action = paused ? 'resume' : 'pause';
   const metrics = measureMenuLayout();
@@ -512,8 +523,8 @@ const currentWindow = tauri?.window.getCurrentWindow();
 void currentWindow?.listen<PetPreferences>('pet-preferences', ({ payload }) => {
   applyCharacter(payload.character);
 }).catch(console.error);
-void currentWindow?.listen<boolean>('pet-menu-layout', ({ payload }) => {
-  applyExpand(payload);
+void currentWindow?.listen<PetMenuLayout>('pet-menu-layout', ({ payload }) => {
+  applyExpand(payload.expandLeft, payload.expandUp);
 }).catch(console.error);
 
 window.addEventListener('resize', repositionOpenPanels);

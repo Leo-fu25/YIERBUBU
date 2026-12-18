@@ -197,3 +197,7 @@ hr {
 .menu-group:first-child {
   padding-top: 2px;
 }
+:root[data-expand-y="up"] .menu-root {
+  top: auto;
+  bottom: 5px;
+}
