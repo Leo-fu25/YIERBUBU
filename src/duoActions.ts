@@ -75,16 +75,16 @@ const STREAK_PATH = new Path2D(
 );
 // 布布挥动的手臂与爪子（局部坐标：肩部在原点，手臂沿 +x 伸出）
 const ARM_INK_PATH = new Path2D(
-  'M -6 -22 C 26 -30 62 -29 92 -20 C 106 -16 112 -4 108 8 C 64 28 26 28 -6 20 Z',
+  'M -6 -17 C 24 -24 58 -23 86 -15 C 98 -11 105 -3 102 5 C 60 22 24 22 -6 15 Z',
 );
 const ARM_FUR_PATH = new Path2D(
-  'M 0 -15 C 26 -22 60 -21 86 -13 C 96 -10 100 0 96 8 C 62 20 26 20 0 13 Z',
+  'M 0 -11 C 24 -17 56 -16 82 -10 C 92 -7 97 0 93 6 C 58 16 24 16 0 10 Z',
 );
 const PAW_INK_PATH = new Path2D(
-  'M 88 -22 C 104 -28 122 -20 124 -2 C 126 16 110 26 92 22 C 80 19 78 8 82 -4 C 84 -12 84 -18 88 -22 Z',
+  'M 85 -20 C 102 -27 120 -19 122 -2 C 124 15 108 24 90 20 C 79 17 76 7 80 -4 C 82 -11 82 -16 85 -20 Z',
 );
 const PAW_FUR_PATH = new Path2D(
-  'M 94 -15 C 106 -19 116 -13 117 -1 C 118 11 107 18 95 15 C 86 13 85 5 88 -3 C 90 -9 90 -13 94 -15 Z',
+  'M 91 -14 C 103 -18 113 -12 114 -1 C 115 10 104 16 93 13 C 84 11 83 4 86 -3 C 88 -8 88 -11 91 -14 Z',
 );
 
 const scenePathCache = new WeakMap<DuoSceneData, Path2D[]>();
@@ -205,26 +205,26 @@ function drawHugSpin(ctx: CanvasRenderingContext2D, elapsedMs: number, durationM
   const pivotX = hugScene.width * 0.5;
   const pivotY = hugScene.height * 0.52;
   const scale = 1.15;
-
-  // 阶段：0~0.55s 蹭蹭蓄力，0.55~3.45s 旋转，3.45s~结束 落地回弹
   const hugPhaseEnd = 550;
-  const spinEnd = 3450;
+  const spinEnd = 3400;
+
   let spinProgress = 0;
   if (elapsedMs >= hugPhaseEnd && elapsedMs < spinEnd) {
     spinProgress = easeInOut((elapsedMs - hugPhaseEnd) / (spinEnd - hugPhaseEnd));
   } else if (elapsedMs >= spinEnd) {
     spinProgress = 1;
   }
-  let angle = spinProgress * Math.PI * 2 * 2;
+  // 抱在一起原地转圈：用横向压扁/镜像模拟绕竖直轴转身，人物始终正面朝上不翻倒
+  const yaw = spinProgress * Math.PI * 2 * 2;
   let hop = 0;
   let squashX = 1;
   let squashY = 1;
   let pairTilt = 0;
   let squeeze = 0;
   let wobble = 0;
+  let orbitX = 0;
 
   if (elapsedMs < hugPhaseEnd) {
-    // 抱紧蹭蹭：轻轻左右晃 + 弹性挤压
     const t = elapsedMs / hugPhaseEnd;
     const pulse = Math.sin(t * Math.PI * 2);
     pairTilt = Math.sin(t * Math.PI * 3) * 0.05;
@@ -234,91 +234,84 @@ function drawHugSpin(ctx: CanvasRenderingContext2D, elapsedMs: number, durationM
     wobble = Math.sin(t * Math.PI * 4) * 0.05;
   } else if (elapsedMs < spinEnd) {
     const s = (elapsedMs - hugPhaseEnd) / (spinEnd - hugPhaseEnd);
-    const speed = Math.sin(s * Math.PI); // 0 → 1 → 0
-    hop = Math.sin(s * Math.PI) * 34 + Math.abs(Math.sin(s * Math.PI * 3)) * 8;
-    squashX = 1 - speed * 0.03;
-    squashY = 1 + speed * 0.05;
+    const speed = Math.sin(s * Math.PI);
+    hop = Math.abs(Math.sin(yaw / 2)) * 22 * speed + Math.abs(Math.sin(s * Math.PI * 3)) * 10;
+    squashX = 1 - speed * 0.02;
+    squashY = 1 + speed * 0.045;
     squeeze = 2 + Math.sin(elapsedMs / 150) * 2;
-    wobble = Math.sin(angle * 2) * 0.055;
-    pairTilt = Math.sin(s * Math.PI * 4) * 0.025;
+    wobble = Math.sin(yaw) * 0.05;
+    pairTilt = Math.sin(yaw) * 0.055 + Math.sin(s * Math.PI * 4) * 0.018;
+    orbitX = Math.sin(yaw / 2) * 20;
   } else {
     const t = clamp01((elapsedMs - spinEnd) / (durationMs - spinEnd));
-    // 落地压扁 + 回弹 + 余韵摇晃
     const land = Math.sin(clamp01(t / 0.35) * Math.PI);
     squashX = 1 + land * 0.08;
     squashY = 1 - land * 0.1;
     pairTilt = Math.sin(t * Math.PI * 5) * (1 - t) * 0.08;
-    hop = Math.sin(clamp01((t - 0.1) / 0.45) * Math.PI) * 14 * (1 - t);
+    hop = Math.sin(clamp01((t - 0.1) / 0.45) * Math.PI) * 13 * (1 - t);
     squeeze = 4 + Math.sin(t * Math.PI * 3) * 1.5;
     wobble = Math.sin(t * Math.PI * 6) * (1 - t) * 0.06;
   }
 
+  const drawPair = (valueYaw: number, x: number, y: number, tilt: number, sx: number, sy: number, sq: number, wob: number, alpha: number) => {
+    const turn = Math.cos(valueYaw);
+    const width = 0.34 + 0.66 * Math.abs(turn);
+    const facing = turn >= 0 ? width : -width;
+    ctx.save();
+    ctx.globalAlpha *= alpha;
+    ctx.translate(x, y);
+    ctx.rotate(tilt);
+    ctx.scale(scale * sx * facing, scale * sy);
+    ctx.translate(-pivotX, -pivotY);
+    drawPart(ctx, hugScene, BASE_PALETTE, 'brown', (c) => {
+      c.translate(76, 132);
+      c.rotate(-0.035 * (sq / 4) + wob);
+      c.translate(sq, Math.sin(elapsedMs / 160) * 1.4);
+      c.translate(-76, -132);
+    });
+    drawPart(ctx, hugScene, BASE_PALETTE, 'white', (c) => {
+      c.translate(170, 130);
+      c.rotate(0.035 * (sq / 4) - wob);
+      c.translate(-sq, -Math.sin(elapsedMs / 160) * 1.4);
+      c.translate(-170, -130);
+    });
+    ctx.restore();
+  };
+
   ctx.save();
   ctx.globalAlpha *= Math.max(0, fade);
 
-  // 地面阴影随跳跃缩小变淡
   const shadowRx = 166 * (1 - hop / 160) + squashX * 6;
-  drawGroundShadow(ctx, 300, 458, shadowRx, 21, 0.1 - hop / 1400);
+  drawGroundShadow(ctx, 300 + orbitX * 0.5, 458, shadowRx, 21, 0.1 - hop / 1400);
 
-  // 旋转残影
+  // 原地旋转残影（同样保持正面朝上的半透明姿态）
   if (spinProgress > 0.02 && spinProgress < 0.99) {
-    for (let i = 1; i <= 2; i += 1) {
-      ctx.save();
-      ctx.globalAlpha *= 0.16 / i;
-      ctx.translate(300, 330 - hop * 0.8);
-      ctx.rotate(angle - i * 0.22);
-      ctx.scale(scale, scale);
-      ctx.translate(-pivotX, -pivotY);
-      drawPart(ctx, hugScene, BASE_PALETTE, 'brown', () => {});
-      drawPart(ctx, hugScene, BASE_PALETTE, 'white', () => {});
-      ctx.restore();
+    for (let i = 2; i >= 1; i -= 1) {
+      drawPair(yaw - i * 0.85, 300 + orbitX, 330 - hop * 0.85, pairTilt, squashX, squashY, squeeze, wobble, 0.12 / i);
     }
   }
 
-  // 旋转弧线
+  // 脚边旋转的环形气流
   if (spinProgress > 0.02 && spinProgress < 0.98) {
     const spinSpeed = Math.sin(clamp01((elapsedMs - hugPhaseEnd) / (spinEnd - hugPhaseEnd)) * Math.PI);
     ctx.save();
-    ctx.translate(300, 330 - hop);
-    ctx.rotate(angle + 1.1);
-    ctx.globalAlpha *= clamp01(spinSpeed * 1.2);
-    ctx.fillStyle = 'rgba(242, 145, 168, .34)';
+    ctx.translate(300 + orbitX * 0.5, 408 - hop * 0.35);
+    ctx.globalAlpha *= clamp01(spinSpeed * 1.2) * 0.9;
     ctx.save();
-    ctx.translate(0, -4);
-    ctx.scale(178, 124);
+    ctx.scale(182 + Math.sin(yaw) * 14, 36);
+    ctx.fillStyle = 'rgba(242, 145, 168, .42)';
     ctx.fill(SWOOSH_PATH);
     ctx.restore();
-    ctx.fillStyle = 'rgba(255, 216, 107, .5)';
     ctx.save();
-    ctx.translate(0, 6);
-    ctx.scale(150, 96);
-    ctx.rotate(0.5);
+    ctx.scale(140 - Math.sin(yaw) * 10, 26);
+    ctx.rotate(0.2);
+    ctx.fillStyle = 'rgba(255, 216, 107, .55)';
     ctx.fill(SWOOSH_PATH);
     ctx.restore();
     ctx.restore();
   }
 
-  ctx.save();
-  ctx.translate(300, 330 - hop);
-  ctx.rotate(angle + pairTilt);
-  ctx.scale(scale * squashX, scale * squashY);
-  ctx.translate(-pivotX, -pivotY);
-
-  // 布布（左）向中间挤压蹭蹭
-  drawPart(ctx, hugScene, BASE_PALETTE, 'brown', (c) => {
-    c.translate(76, 132);
-    c.rotate(-0.035 * (squeeze / 4) + wobble);
-    c.translate(squeeze, Math.sin(elapsedMs / 160) * 1.4);
-    c.translate(-76, -132);
-  });
-  // 一二（右）回应着贴过来
-  drawPart(ctx, hugScene, BASE_PALETTE, 'white', (c) => {
-    c.translate(170, 130);
-    c.rotate(0.035 * (squeeze / 4) - wobble);
-    c.translate(-squeeze, -Math.sin(elapsedMs / 160) * 1.4);
-    c.translate(-170, -130);
-  });
-  ctx.restore();
+  drawPair(yaw, 300 + orbitX, 330 - hop, pairTilt, squashX, squashY, squeeze, wobble, 1);
 
   // 蹭蹭阶段的小心心
   if (elapsedMs < hugPhaseEnd + 500) {
@@ -330,18 +323,17 @@ function drawHugSpin(ctx: CanvasRenderingContext2D, elapsedMs: number, durationM
     }
   }
 
-  // 主爱心与星星
+  // 主爱心与环绕星星
   const heartPulse = 1 + Math.sin(elapsedMs / 170) * 0.14;
-  drawHeart(ctx, 300, 172 - hop * 0.25 - 8 * Math.sin(spinProgress * Math.PI * 4), 26 * heartPulse, '#f58aa5', 1, Math.sin(elapsedMs / 300) * 0.16);
+  drawHeart(ctx, 300 + orbitX * 0.6, 172 - hop * 0.25 - 8 * Math.abs(Math.sin(yaw / 2)), 26 * heartPulse, '#f58aa5', 1, Math.sin(elapsedMs / 300) * 0.16);
   for (let i = 0; i < 6; i += 1) {
     const phase = (elapsedMs / 1000 + i * 0.17) % 1;
     const orbit = i * 1.05 + elapsedMs / 380;
-    const sx = 300 + Math.cos(orbit) * (120 + phase * 46);
+    const sx = 300 + Math.cos(orbit) * (122 + phase * 46);
     const sy = 268 + Math.sin(orbit * 1.3) * (60 + phase * 18) - phase * 34;
     drawSparkle(ctx, sx, sy, 11 * (1 - phase * 0.35), i % 2 === 0 ? '#ffd86b' : '#ffb1c5', (1 - phase) * 0.9, elapsedMs / 500 + i);
   }
 
-  // 落地时的扩散光环
   if (elapsedMs >= spinEnd) {
     const t = clamp01((elapsedMs - spinEnd) / 600);
     drawRing(ctx, 300, 440, 80 + t * 130, (1 - t) * 0.45, '#ffd86b');
@@ -436,10 +428,10 @@ function drawSpank(ctx: CanvasRenderingContext2D, elapsedMs: number, durationMs:
   });
 
   // 布布挥动的手臂：独立矢量部件，蓄力抬起 → 落下拍中 → 收回
-  const shoulder = { x: 196, y: 162 };
-  const restAngle = 0.85;
-  const raiseAngle = -1.05;
-  const hitAngle = 2.48;
+  const shoulder = { x: 220, y: 160 };
+  const restAngle = 0.5;
+  const raiseAngle = -0.9;
+  const hitAngle = 2.55;
   let armAngle = restAngle;
   if (cycle < hitAt * 0.72) {
     armAngle = lerp(restAngle, raiseAngle, easeOut(cycle / (hitAt * 0.72)));
@@ -457,7 +449,7 @@ function drawSpank(ctx: CanvasRenderingContext2D, elapsedMs: number, durationMs:
     ctx.globalAlpha *= alpha;
     ctx.translate(shoulder.x, shoulder.y);
     ctx.rotate(angle);
-    ctx.scale(0.78, 0.78);
+    ctx.scale(0.58, 0.58);
     ctx.fillStyle = BASE_PALETTE.ink;
     ctx.fill(ARM_INK_PATH);
     ctx.fill(PAW_INK_PATH);
