@@ -20,7 +20,10 @@ import {
   isLateNight, shortIdleCooldownMs, teaDurationMs, shortIdleMaxMs, shortIdleMinMs, shortIdleTriggerChance, type DeskIdlePose,
   type IdleKind,
 } from './idleActions';
-import { drawDuoAction, DUO_ACTION_LABELS, DUO_ACTION_MS, type DuoActionKind } from './duoActions';
+import {
+  drawDuoAction, DUO_ACTION_IDS, DUO_ACTION_LABELS, DUO_ACTION_LINES, DUO_ACTION_MS, isDuoActionReady,
+  preloadDuoAction, type DuoActionKind,
+} from './duoActions';
 import { characterSwitchMs, drawCharacterSwitch, switchHandoffMs, switchHoldUntil } from './characterSwitch';
 import { drawEntrance, entranceMs } from './entrance';
 import { drawExit, exitHoldUntil, exitMs } from './exit';
@@ -810,7 +813,7 @@ async function startBearScene(
 
   let selectedCharacter = character;
   let characterSwitch: { to: Character; startedAt: number } | null = null;
-  let duoAction: { kind: DuoActionKind; startedAt: number } | null = null;
+  let duoAction: { kind: DuoActionKind; startedAt: number; auto?: boolean } | null = null;
   let switchHandoffPinged = false;
   let gazeKey: KeyPlacement | undefined;
   let windowVisible = true;
@@ -866,6 +869,16 @@ async function startBearScene(
   let lastShortIdleEndedAt = -Infinity;
   let shortIdleAttemptedForAt = -1;
   let shortIdleDelayMs = randomShortIdleDelay();
+  // 挂机空闲时随机冒出一二布布表情动图：距上次键鼠活动至少 12 秒后在 25~45 秒首次出现，
+  // 之后每次间隔 20~40 秒；专注计时中不自动出现。
+  const idleStickerGapMs = 12_000;
+  const idleStickerFirstMinMs = 25_000;
+  const idleStickerFirstMaxMs = 45_000;
+  const idleStickerMinMs = 20_000;
+  const idleStickerMaxMs = 40_000;
+  let nextIdleStickerAt = performance.now()
+    + idleStickerFirstMinMs + Math.random() * (idleStickerFirstMaxMs - idleStickerFirstMinMs);
+  let lastIdleSticker: DuoActionKind | null = null;
   let idleTimer: number | undefined;
   let idleTimerAt = Infinity;
   let fishingFrameVisible = false;
@@ -1084,7 +1097,10 @@ async function startBearScene(
   }
 
   function nextIdleWaitMs(now: number): number {
-    return Math.min(lastActivityAt + idleDelayMs, nextShortIdleAt()) - now;
+    const base = Math.min(lastActivityAt + idleDelayMs, nextShortIdleAt()) - now;
+    if (isFocusActive() || pendingSleep || idleExit) return base;
+    const stickerAt = Math.max(nextIdleStickerAt, lastActivityAt + idleStickerGapMs);
+    return Math.min(base, stickerAt - now);
   }
 
   function recordTimeline(icon: string, text: string): void {
@@ -1730,27 +1746,40 @@ async function startBearScene(
     window.setTimeout(() => announceTodoViaSpeech(), 9_500);
   }
 
-  function triggerDuoAction(kind: DuoActionKind): void {
+  function pickRandomIdleSticker(): DuoActionKind {
+    const pool = DUO_ACTION_IDS.filter(id => id !== lastIdleSticker);
+    const kind = pool[Math.floor(Math.random() * pool.length)] ?? DUO_ACTION_IDS[0];
+    lastIdleSticker = kind;
+    return kind;
+  }
+
+  function triggerDuoAction(kind: DuoActionKind, auto = false): void {
     if (exitStartedAt !== null || characterSwitch || duoAction || entranceStartedAt !== null || isHidden()) return;
+    if (!(kind in DUO_ACTION_LABELS)) return;
+    if (auto && (activeIdle !== null || idleExit !== null || pendingSleep || isFocusActive() || isManualInteractionActive())) return;
+    if (!isDuoActionReady(kind)) {
+      void preloadDuoAction(kind).then(() => {
+        if (!duoAction) triggerDuoAction(kind, auto);
+      }).catch(console.error);
+      return;
+    }
     const now = performance.now();
-    endEntrance(now);
-    finishRestReminder(now);
-    wakeFromIdle(true);
+    if (!auto) {
+      endEntrance(now);
+      finishRestReminder(now);
+      wakeFromIdle(true);
+    }
     stopCheekPinch(true);
     resetInput(true, true);
     clearKeyProjections();
     clearMouseClickEffects();
-    duoAction = { kind, startedAt: performance.now() };
-    const lines: Record<DuoActionKind, readonly string[]> = {
-      spank: ['啪！打屁屁啦～', '布布：让你不听话！啪！', '一二：呜呜轻点啦～'],
-      hugSpin: ['抱抱转圈圈～', '转呀转，转到你头晕～', '一二和布布抱抱啦，开心到飞起！'],
-      ride: ['骑大马！驾——', '相互骑！这次换你驮我～', '一二和布布要一起闯天下啦～'],
-    };
-    const floats: Record<DuoActionKind, string> = { spank: '👋 啪！', hugSpin: '💞 抱抱转圈', ride: '🐎 驾！' };
-    speech.sayText(pickLine(lines[kind]), 2_800);
-    spawnFloatText(floats[kind]);
-    feelEmotion(2, false, 'duo');
-    for (let i = 0; i < 3; i += 1) window.setTimeout(spawnHeart, i * 100);
+    duoAction = { kind, startedAt: performance.now(), auto };
+    if (!auto) {
+      const lines = DUO_ACTION_LINES[kind] ?? [`${DUO_ACTION_LABELS[kind]}～`];
+      speech.sayText(pickLine(lines), 2_600);
+      feelEmotion(2, false, 'duo');
+      for (let i = 0; i < 2; i += 1) window.setTimeout(spawnHeart, i * 120);
+    }
     updateSceneLabel();
     render();
     scheduleMotion();
@@ -1794,6 +1823,16 @@ async function startBearScene(
     if (isHidden() || entranceStartedAt !== null || exitStartedAt !== null) return;
 
     const now = performance.now();
+    if (duoAction) {
+      armIdleTimer(now, 300);
+      return;
+    }
+    if (activeIdle === null && !pendingSleep && !idleExit && !isFocusActive() && !restReminder
+      && now >= nextIdleStickerAt && now - lastActivityAt >= idleStickerGapMs) {
+      nextIdleStickerAt = now + idleStickerMinMs + Math.random() * (idleStickerMaxMs - idleStickerMinMs);
+      triggerDuoAction(pickRandomIdleSticker(), true);
+      return;
+    }
     if (activeIdle === null) {
       if (pendingSleep || idleExit) {
         scheduleMotion();
@@ -1846,6 +1885,13 @@ async function startBearScene(
   }
 
   function recordActivity(): void {
+    // 用户回来工作时，立刻收起随机冒出的表情动图。
+    if (duoAction?.auto) {
+      duoAction = null;
+      updateSceneLabel();
+      render();
+      scheduleMotion();
+    }
     if (inputEnabled) wakeFromIdle();
   }
 
@@ -3604,7 +3650,7 @@ async function startBearScene(
     void petWindow.listen<string>('pet-interact', ({ payload }) => {
       if (payload === 'tea' || payload === 'boba' || payload === 'noodle' || payload === 'drumstick') feedPet(payload);
       if (isShortIdle(payload)) triggerInteraction(payload);
-      if (payload === 'spank' || payload === 'hugSpin' || payload === 'ride') triggerDuoAction(payload);
+      if (payload in DUO_ACTION_LABELS) triggerDuoAction(payload);
     });
     void petWindow.listen('pet-exit', () => {
       if (exitStartedAt !== null) return;

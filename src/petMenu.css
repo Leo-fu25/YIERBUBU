@@ -170,3 +170,30 @@ hr {
   border: 0;
   background: var(--menu-divider);
 }
+
+.menu-duo {
+  min-width: 0;
+}
+.menu-duo:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(2, max-content);
+  column-gap: 2px;
+  align-content: start;
+}
+.menu-duo button {
+  width: 100%;
+  min-height: 27px;
+  padding: 4px 9px;
+}
+.menu-group {
+  grid-column: 1 / -1;
+  padding: 6px 9px 2px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  opacity: 0.62;
+  pointer-events: none;
+}
+.menu-group:first-child {
+  padding-top: 2px;
+}
