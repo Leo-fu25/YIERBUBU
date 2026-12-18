@@ -21,9 +21,10 @@ import {
   type IdleKind,
 } from './idleActions';
 import {
-  drawDuoAction, DUO_ACTION_IDS, DUO_ACTION_LABELS, DUO_ACTION_LINES, DUO_ACTION_MS, isDuoActionReady,
-  preloadDuoAction, type DuoActionKind,
-} from './duoActions';
+  drawSticker, isStickerId, isStickerReady, preloadSticker, STICKER_IDS, STICKER_LABELS, STICKER_LINES, STICKER_MS,
+  type StickerId,
+} from './stickerPlayer';
+import { createStickerScheduler, isIdleStickerDue, nextStickerWaitMs, pickIdleSticker } from './stickerScheduler';
 import { characterSwitchMs, drawCharacterSwitch, switchHandoffMs, switchHoldUntil } from './characterSwitch';
 import { drawEntrance, entranceMs } from './entrance';
 import { drawExit, exitHoldUntil, exitMs } from './exit';
@@ -47,8 +48,10 @@ import { Speech, localDayNumber } from './speech';
 import { applyTheme } from './theme';
 import { levelFor } from './levels';
 import {
-  MOOD_DAILY_GAIN_CAP, clampMoodScore, moodBandForScore, moodForScore, parseStoredMood,
+  absencePenaltyForHours, applyMoodDrift, clampMoodScore, moodBandForScore, moodBaselineFor, moodForScore, moodGainFor,
+  parseStoredMood,
 } from './mood';
+import { readLifetime, writeLifetime, zeroLifetime, type LifetimeStats } from './lifetime';
 import {
   badgeDefs, badgeGoals, fishAvailableAt, fishDexMask, fishSpecies, minFishCount, rareFishCount,
   readFishCounts, readUnlockedBadges, type BadgeId, type FishSpecies, type StageToast,
@@ -276,39 +279,6 @@ function writeStoredNumber(key: string, value: number): void {
   try { localStorage.setItem(key, String(value)); } catch { /* ignore */ }
 }
 
-interface LifetimeStats {
-  keys: number;
-  headRubs: number;
-  feeds: number;
-  switches: number;
-  bestCombo: number;
-}
-
-function zeroLifetime(): LifetimeStats {
-  return { keys: 0, headRubs: 0, feeds: 0, switches: 0, bestCombo: 0 };
-}
-
-function normalizeLifetime(value: unknown): LifetimeStats | null {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-  const record = value as Record<string, unknown>;
-  const num = (key: string) => Math.max(0, Math.floor(Number(record[key]) || 0));
-  return {
-    keys: num('keys'),
-    headRubs: num('headRubs'),
-    feeds: num('feeds'),
-    switches: num('switches'),
-    bestCombo: num('bestCombo'),
-  };
-}
-
-function readLifetime(): LifetimeStats | null {
-  try {
-    const raw = localStorage.getItem('yierbubu.lifetime');
-    return raw ? normalizeLifetime(JSON.parse(raw)) : null;
-  } catch {
-    return null;
-  }
-}
 
 const canvas = document.querySelector<HTMLCanvasElement>('#bear-scene');
 const status = document.querySelector<HTMLParagraphElement>('#press-status');
@@ -611,7 +581,7 @@ async function startBearScene(
   let focusTotal = readStoredNumber('yierbubu.focusTotal', 0);
   let lifetime: LifetimeStats = readLifetime() ?? zeroLifetime();
   function saveLifetime(): void {
-    writeStoredJson('yierbubu.lifetime', lifetime);
+    writeLifetime(lifetime);
   }
   const unlockedBadges = new Set<BadgeId>(readUnlockedBadges());
   let badgeToastTimer: number | undefined;
@@ -813,7 +783,7 @@ async function startBearScene(
 
   let selectedCharacter = character;
   let characterSwitch: { to: Character; startedAt: number } | null = null;
-  let duoAction: { kind: DuoActionKind; startedAt: number; auto?: boolean } | null = null;
+  let stickerPlayback: { id: StickerId; startedAt: number; auto?: boolean } | null = null;
   let switchHandoffPinged = false;
   let gazeKey: KeyPlacement | undefined;
   let windowVisible = true;
@@ -869,16 +839,8 @@ async function startBearScene(
   let lastShortIdleEndedAt = -Infinity;
   let shortIdleAttemptedForAt = -1;
   let shortIdleDelayMs = randomShortIdleDelay();
-  // 挂机空闲时随机冒出一二布布表情动图：距上次键鼠活动至少 12 秒后在 25~45 秒首次出现，
-  // 之后每次间隔 20~40 秒；专注计时中不自动出现。
-  const idleStickerGapMs = 12_000;
-  const idleStickerFirstMinMs = 25_000;
-  const idleStickerFirstMaxMs = 45_000;
-  const idleStickerMinMs = 20_000;
-  const idleStickerMaxMs = 40_000;
-  let nextIdleStickerAt = performance.now()
-    + idleStickerFirstMinMs + Math.random() * (idleStickerFirstMaxMs - idleStickerFirstMinMs);
-  let lastIdleSticker: DuoActionKind | null = null;
+  // 挂机空闲时随机冒出一二布布表情动图的调度状态（间隔/去重规则见 stickerScheduler.ts）。
+  const stickerScheduler = createStickerScheduler(performance.now());
   let idleTimer: number | undefined;
   let idleTimerAt = Infinity;
   let fishingFrameVisible = false;
@@ -1098,9 +1060,10 @@ async function startBearScene(
 
   function nextIdleWaitMs(now: number): number {
     const base = Math.min(lastActivityAt + idleDelayMs, nextShortIdleAt()) - now;
-    if (isFocusActive() || pendingSleep || idleExit) return base;
-    const stickerAt = Math.max(nextIdleStickerAt, lastActivityAt + idleStickerGapMs);
-    return Math.min(base, stickerAt - now);
+    const stickerWait = nextStickerWaitMs(
+      stickerScheduler, now, lastActivityAt, isFocusActive() || pendingSleep || idleExit !== null,
+    );
+    return Math.min(base, stickerWait);
   }
 
   function recordTimeline(icon: string, text: string): void {
@@ -1626,15 +1589,15 @@ async function startBearScene(
     }
     const amount = isFishingVisible(fishing) ? fishing.amount : 0;
     const facing = gazeKey ? keyPosition(gazeKey, workstation.devicesFacePet).facing : 'left';
-    if (duoAction) {
-      const elapsed = now - duoAction.startedAt;
-      if (elapsed < DUO_ACTION_MS[duoAction.kind]) {
+    if (stickerPlayback) {
+      const elapsed = now - stickerPlayback.startedAt;
+      if (elapsed < STICKER_MS[stickerPlayback.id]) {
         headHitArea = null;
         fishingFrameVisible = false;
-        drawDuoAction(ctx, duoAction.kind, elapsed, character);
+        drawSticker(ctx, stickerPlayback.id, elapsed, character);
         return;
       }
-      duoAction = null;
+      stickerPlayback = null;
       updateSceneLabel();
       scheduleMotion();
     }
@@ -1728,7 +1691,7 @@ async function startBearScene(
   function updateSceneLabel(): void {
     const label = exitStartedAt !== null ? `${character}正在蹬桌下班`
       : entranceStartedAt !== null ? `${character}正在从键盘后粗现`
-      : duoAction ? `${character}和${character === '一二' ? '布布' : '一二'}正在${DUO_ACTION_LABELS[duoAction.kind]}`
+      : stickerPlayback ? `${character}和${character === '一二' ? '布布' : '一二'}正在${STICKER_LABELS[stickerPlayback.id]}`
       : characterSwitch ? `${character}正在交接给${characterSwitch.to}`
       : cheekPinchGesture ? `${character}正在被捏脸`
       : activeIdle === null ? `${character}坐在键盘和鼠标前` : `${character}${idleDescriptions[activeIdle.kind]}`;
@@ -1746,20 +1709,14 @@ async function startBearScene(
     window.setTimeout(() => announceTodoViaSpeech(), 9_500);
   }
 
-  function pickRandomIdleSticker(): DuoActionKind {
-    const pool = DUO_ACTION_IDS.filter(id => id !== lastIdleSticker);
-    const kind = pool[Math.floor(Math.random() * pool.length)] ?? DUO_ACTION_IDS[0];
-    lastIdleSticker = kind;
-    return kind;
-  }
-
-  function triggerDuoAction(kind: DuoActionKind, auto = false): void {
-    if (exitStartedAt !== null || characterSwitch || duoAction || entranceStartedAt !== null || isHidden()) return;
-    if (!(kind in DUO_ACTION_LABELS)) return;
-    if (auto && (activeIdle !== null || idleExit !== null || pendingSleep || isFocusActive() || isManualInteractionActive())) return;
-    if (!isDuoActionReady(kind)) {
-      void preloadDuoAction(kind).then(() => {
-        if (!duoAction) triggerDuoAction(kind, auto);
+  function triggerSticker(id: StickerId, auto = false): void {
+    if (exitStartedAt !== null || characterSwitch || stickerPlayback || entranceStartedAt !== null || isHidden()) return;
+    if (!isStickerId(id)) return;
+    if (auto && (activeIdle !== null || idleExit !== null || pendingSleep || isFocusActive()
+      || isManualInteractionActive() || restReminder !== null)) return;
+    if (!isStickerReady(id)) {
+      void preloadSticker(id).then(() => {
+        if (!stickerPlayback) triggerSticker(id, auto);
       }).catch(console.error);
       return;
     }
@@ -1773,9 +1730,9 @@ async function startBearScene(
     resetInput(true, true);
     clearKeyProjections();
     clearMouseClickEffects();
-    duoAction = { kind, startedAt: performance.now(), auto };
+    stickerPlayback = { id, startedAt: performance.now(), auto };
     if (!auto) {
-      const lines = DUO_ACTION_LINES[kind] ?? [`${DUO_ACTION_LABELS[kind]}～`];
+      const lines = STICKER_LINES[id] ?? [`${STICKER_LABELS[id]}～`];
       speech.sayText(pickLine(lines), 2_600);
       feelEmotion(2, false, 'duo');
       for (let i = 0; i < 2; i += 1) window.setTimeout(spawnHeart, i * 120);
@@ -1823,15 +1780,17 @@ async function startBearScene(
     if (isHidden() || entranceStartedAt !== null || exitStartedAt !== null) return;
 
     const now = performance.now();
-    if (duoAction) {
+    if (stickerPlayback) {
       armIdleTimer(now, 300);
       return;
     }
-    if (activeIdle === null && !pendingSleep && !idleExit && !isFocusActive() && !restReminder
-      && now >= nextIdleStickerAt && now - lastActivityAt >= idleStickerGapMs) {
-      nextIdleStickerAt = now + idleStickerMinMs + Math.random() * (idleStickerMaxMs - idleStickerMinMs);
-      triggerDuoAction(pickRandomIdleSticker(), true);
-      return;
+    const stickerEligible = activeIdle === null && !pendingSleep && !idleExit && !isFocusActive() && restReminder === null;
+    if (isIdleStickerDue(stickerScheduler, now, lastActivityAt, stickerEligible)) {
+      const id = pickIdleSticker(stickerScheduler, now, STICKER_IDS);
+      if (id) {
+        triggerSticker(id, true);
+        return;
+      }
     }
     if (activeIdle === null) {
       if (pendingSleep || idleExit) {
@@ -1886,8 +1845,8 @@ async function startBearScene(
 
   function recordActivity(): void {
     // 用户回来工作时，立刻收起随机冒出的表情动图。
-    if (duoAction?.auto) {
-      duoAction = null;
+    if (stickerPlayback?.auto) {
+      stickerPlayback = null;
       updateSceneLabel();
       render();
       scheduleMotion();
@@ -2160,7 +2119,7 @@ async function startBearScene(
     const idleEntering = !isHidden() && activeIdle !== null
       && time - activeIdle.startedAt < idleEnterDuration(activeIdle.kind);
     const interacting = keysMoving || mouseButtonsMoving || handsMoving || sweat !== null
-      || canvasProjections.length > 0 || mouseClickEffects.length > 0 || offworkStartedAt !== null || duoAction !== null;
+      || canvasProjections.length > 0 || mouseClickEffects.length > 0 || offworkStartedAt !== null || stickerPlayback !== null;
     // Once exit has taken over, an interrupted switch or idle action must
     // not keep the animation loop running after the last exit frame.
     const moving = exitStartedAt !== null
@@ -2200,7 +2159,7 @@ async function startBearScene(
     updateScene(0, true);
     const idleEntering = !isHidden() && activeIdle !== null
       && performance.now() - activeIdle.startedAt < idleEnterDuration(activeIdle.kind);
-    if ((!isHidden() && (canvasProjections.length || mouseClickEffects.length || idleExit || idleEntering || pendingSleep || characterSwitch || entranceStartedAt !== null || offworkStartedAt !== null || duoAction !== null))
+    if ((!isHidden() && (canvasProjections.length || mouseClickEffects.length || idleExit || idleEntering || pendingSleep || characterSwitch || entranceStartedAt !== null || offworkStartedAt !== null || stickerPlayback !== null))
       || exitStartedAt !== null) {
       scheduleMotion();
     }
@@ -2579,10 +2538,6 @@ async function startBearScene(
   function computeMoodBaseline(): number {
     const now = new Date();
     const today = localDayNumber(now);
-    let base = 38;
-    const level = levelFor(petProfile?.intimacy ?? 0).level;
-    base += Math.min(12, Math.round((level - 1) * 1.3));
-    if (petProfile?.lastFedDay === today) base += 4;
     const touchedToday = todayStatsBase.headRubs + statsDelta.headRubs > 0
       || todayStatsBase.cheekPinches + statsDelta.cheekPinches > 0
       || todayStatsBase.boops + statsDelta.boops > 0
@@ -2590,13 +2545,14 @@ async function startBearScene(
       || todayStatsBase.fishingMs + statsDelta.fishingMs > 0
       || todayStatsBase.focusSessions + statsDelta.focusSessions > 0
       || todayStatsBase.fishCaught + statsDelta.fishCaught > 0;
-    if (touchedToday) base += 3;
-    const streak = petProfile?.checkinStreak ?? 0;
-    if (streak >= 2) base += Math.min(5, streak);
-    const hour = now.getHours();
-    if (hour >= 23 || hour < 5) base -= 4;
-    base += moodAbsencePenalty;
-    return Math.max(0, Math.min(100, Math.round(base)));
+    return moodBaselineFor({
+      level: levelFor(petProfile?.intimacy ?? 0).level,
+      fedToday: petProfile?.lastFedDay === today,
+      touchedToday,
+      checkinStreak: petProfile?.checkinStreak ?? 0,
+      hour: now.getHours(),
+      absencePenalty: moodAbsencePenalty,
+    });
   }
 
   function saveEmotion(): void {
@@ -2651,9 +2607,7 @@ async function startBearScene(
         moodActionLog = {};
       }
       const recent = (moodActionLog[action] ?? []).filter((time) => now - time < 20 * 60_000);
-      const factor = 1 / (1 + 0.55 * recent.length);
-      let gain = Math.max(1, Math.round(points * factor));
-      gain = Math.min(gain, Math.max(0, MOOD_DAILY_GAIN_CAP - moodTodayGain));
+      const gain = moodGainFor(points, recent.length, moodTodayGain);
       if (gain > 0) {
         moodTodayGain += gain;
         emotionScore = clampMoodScore(emotionScore + gain);
@@ -2683,7 +2637,7 @@ async function startBearScene(
       moodAbsencePenalty = stored.absencePenalty;
       // 久别重逢：按离开时长追加低落（最多 -14），过后靠日常互动慢慢缓解。
       const hoursAway = (Date.now() - lastInteractionAt) / 3_600_000;
-      const awayPenalty = hoursAway >= 72 ? -14 : hoursAway >= 24 ? -9 : hoursAway >= 12 ? -4 : 0;
+      const awayPenalty = absencePenaltyForHours(hoursAway);
       moodAbsencePenalty = Math.max(-14, Math.min(moodAbsencePenalty, awayPenalty));
       if (awayPenalty < 0) {
         moodBaseline = computeMoodBaseline();
@@ -2712,33 +2666,18 @@ async function startBearScene(
     if (elapsedMinutes < 1) return;
     lastMoodTickAt = now;
     moodBaseline = computeMoodBaseline();
-    let changed = false;
-    if (emotionScore > moodBaseline) {
-      if (now - lastInteractionAt >= 10 * 60_000) {
-        moodDropMinutes += elapsedMinutes;
-        while (moodDropMinutes >= 10 && emotionScore > moodBaseline) {
-          moodDropMinutes -= 10;
-          const drop = Math.max(1, Math.ceil((emotionScore - moodBaseline) / 12));
-          emotionScore = clampMoodScore(emotionScore - drop);
-          changed = true;
-        }
-      } else {
-        moodDropMinutes = 0;
-      }
-    } else {
-      moodDropMinutes = 0;
-    }
-    if (emotionScore < moodBaseline) {
-      moodRecoverMinutes += elapsedMinutes;
-      while (moodRecoverMinutes >= 20 && emotionScore < moodBaseline) {
-        moodRecoverMinutes -= 20;
-        emotionScore = clampMoodScore(Math.min(moodBaseline, emotionScore + 1));
-        changed = true;
-      }
-    } else {
-      moodRecoverMinutes = 0;
-    }
-    if (changed) updateEmotion(false);
+    const drift = applyMoodDrift({
+      score: emotionScore,
+      baseline: moodBaseline,
+      elapsedMinutes,
+      minutesSinceInteraction: (now - lastInteractionAt) / 60_000,
+      dropMinutes: moodDropMinutes,
+      recoverMinutes: moodRecoverMinutes,
+    });
+    emotionScore = drift.score;
+    moodDropMinutes = drift.dropMinutes;
+    moodRecoverMinutes = drift.recoverMinutes;
+    if (drift.changed) updateEmotion(false);
   }
 
   function chatter(): void {
@@ -3110,6 +3049,7 @@ async function startBearScene(
     const breakMinutes = focusRound % 4 === 0 ? 15 : 5;
     focusMode = 'break';
     focusUntil = Date.now() + breakMinutes * 60_000;
+    scheduleIdleTick(performance.now());
     speech.sayText(`${focusRound % 4 === 0 ? '长' : '短'}休息 ${breakMinutes} 分钟，起来动一动吧～`, 3_600);
     updateFocusBadge();
     focusTimer = window.setInterval(updateFocusBadge, 1000);
@@ -3121,6 +3061,7 @@ async function startBearScene(
     focusMode = null;
     focusUntil = 0;
     focusBadge.hidden = true;
+    scheduleIdleTick(performance.now());
     playDing();
     speech.sayText('休息结束，准备好就再开一轮专注吧', 3_000);
   }
@@ -3147,6 +3088,7 @@ async function startBearScene(
       focusMode = null;
       focusUntil = 0;
       focusBadge.hidden = true;
+      scheduleIdleTick(performance.now());
       return;
     }
     focusMode = 'focus';
@@ -3650,7 +3592,7 @@ async function startBearScene(
     void petWindow.listen<string>('pet-interact', ({ payload }) => {
       if (payload === 'tea' || payload === 'boba' || payload === 'noodle' || payload === 'drumstick') feedPet(payload);
       if (isShortIdle(payload)) triggerInteraction(payload);
-      if (payload in DUO_ACTION_LABELS) triggerDuoAction(payload);
+      if (isStickerId(payload)) triggerSticker(payload);
     });
     void petWindow.listen('pet-exit', () => {
       if (exitStartedAt !== null) return;
@@ -3663,7 +3605,7 @@ async function startBearScene(
       clearKeyProjections();
       clearMouseClickEffects();
       characterSwitch = null;
-      duoAction = null;
+      stickerPlayback = null;
       switchHandoffPinged = false;
       exitStartedAt = performance.now();
       speech.say('quit', { force: true, durationMs: 2_400 });
@@ -3710,7 +3652,7 @@ async function startBearScene(
     // updateIdleScene paints an active idle animation itself.
     if (!activeIdle || exitStartedAt !== null) render();
     updateIdleScene();
-    if (characterSwitch || idleExit || pendingSleep || exitStartedAt !== null || duoAction !== null) scheduleMotion();
+    if (characterSwitch || idleExit || pendingSleep || exitStartedAt !== null || stickerPlayback !== null) scheduleMotion();
   }
   document.addEventListener('visibilitychange', () => {
     const alreadyShown = nativeReveal && !document.hidden;

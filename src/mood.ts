@@ -123,3 +123,90 @@ export function parseStoredMood(raw: string | null): StoredMood | null {
   } catch { /* ignore */ }
   return null;
 }
+
+/** 常态基线的纯计算：等级、今日是否被照顾、连续陪伴、作息和久别惩罚。 */
+export interface MoodBaselineInput {
+  level: number;
+  fedToday: boolean;
+  touchedToday: boolean;
+  checkinStreak: number;
+  hour: number;
+  absencePenalty: number;
+}
+
+export function moodBaselineFor(input: MoodBaselineInput): number {
+  let base = 38;
+  base += Math.min(12, Math.round((input.level - 1) * 1.3));
+  if (input.fedToday) base += 4;
+  if (input.touchedToday) base += 3;
+  if (input.checkinStreak >= 2) base += Math.min(5, input.checkinStreak);
+  if (input.hour >= 23 || input.hour < 5) base -= 4;
+  base += input.absencePenalty;
+  return Math.max(0, Math.min(100, Math.round(base)));
+}
+
+/** 同一类互动 20 分钟内递减 + 每日互动加成封顶后的实际增量。 */
+export function moodGainFor(points: number, recentSameActionCount: number, todayGain: number): number {
+  const factor = 1 / (1 + 0.55 * recentSameActionCount);
+  const raw = Math.max(1, Math.round(points * factor));
+  return Math.min(raw, Math.max(0, MOOD_DAILY_GAIN_CAP - todayGain));
+}
+
+/** 久别重逢按离开小时数施加的低落惩罚（最多 -14）。 */
+export function absencePenaltyForHours(hoursAway: number): number {
+  if (hoursAway >= 72) return -14;
+  if (hoursAway >= 24) return -9;
+  if (hoursAway >= 12) return -4;
+  return 0;
+}
+
+export interface MoodDriftInput {
+  score: number;
+  baseline: number;
+  elapsedMinutes: number;
+  minutesSinceInteraction: number;
+  dropMinutes: number;
+  recoverMinutes: number;
+}
+
+export interface MoodDriftResult {
+  score: number;
+  dropMinutes: number;
+  recoverMinutes: number;
+  changed: boolean;
+}
+
+/** 心情向常态基线靠拢：高于基线时每 10 分钟回落，低于基线时每 20 分钟恢复 1 点。 */
+export function applyMoodDrift(input: MoodDriftInput): MoodDriftResult {
+  let score = clampMoodScore(input.score);
+  const baseline = clampMoodScore(input.baseline);
+  let dropMinutes = input.dropMinutes;
+  let recoverMinutes = input.recoverMinutes;
+  let changed = false;
+  if (input.score > baseline) {
+    if (input.minutesSinceInteraction >= 10) {
+      dropMinutes += input.elapsedMinutes;
+      while (dropMinutes >= 10 && score > baseline) {
+        dropMinutes -= 10;
+        const drop = Math.max(1, Math.ceil((score - baseline) / 12));
+        score = clampMoodScore(score - drop);
+        changed = true;
+      }
+    } else {
+      dropMinutes = 0;
+    }
+  } else {
+    dropMinutes = 0;
+  }
+  if (score < baseline) {
+    recoverMinutes += input.elapsedMinutes;
+    while (recoverMinutes >= 20 && score < baseline) {
+      recoverMinutes -= 20;
+      score = clampMoodScore(Math.min(baseline, score + 1));
+      changed = true;
+    }
+  } else {
+    recoverMinutes = 0;
+  }
+  return { score, dropMinutes, recoverMinutes, changed };
+}

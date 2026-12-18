@@ -1,6 +1,7 @@
 import './petMenu.css';
 import type { Character } from './bearScene';
 import { tauri, type PetPreferences } from './desktopApi';
+import { STICKER_GROUPS } from './stickerCatalog';
 
 interface PetMenuState {
   paused: boolean;
@@ -9,7 +10,7 @@ interface PetMenuState {
   layoutSeq?: number;
 }
 
-type MenuActionPayload = string | { interact: string };
+type MenuActionPayload = string | { interact: string } | { sticker: string };
 type CategoryId = 'eat' | 'drink' | 'do' | 'duo';
 
 const stage = document.querySelector<HTMLDivElement>('#menu-stage')!;
@@ -25,6 +26,26 @@ const categoryPanels = new Map<CategoryId, HTMLDivElement>();
 for (const panel of document.querySelectorAll<HTMLDivElement>('[data-category-panel]')) {
   const id = panel.dataset.categoryPanel as CategoryId | undefined;
   if (id) categoryPanels.set(id, panel);
+}
+
+// 一二和布布表情菜单由表情目录动态生成，避免在 HTML 里重复维护 37 个按钮。
+const duoPanel = categoryPanels.get('duo');
+if (duoPanel) {
+  for (const group of STICKER_GROUPS) {
+    const heading = document.createElement('div');
+    heading.className = 'menu-group';
+    heading.setAttribute('role', 'presentation');
+    heading.textContent = group.title;
+    duoPanel.append(heading);
+    for (const sticker of group.stickers) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.setAttribute('role', 'menuitem');
+      button.dataset.sticker = sticker.id;
+      button.textContent = sticker.label;
+      duoPanel.append(button);
+    }
+  }
 }
 
 const stageMargin = 5;
@@ -376,7 +397,8 @@ for (const panel of categoryPanels.values()) {
   });
   for (const item of panel.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')) {
     item.addEventListener('click', () => {
-      if (item.dataset.interact) dismiss({ interact: item.dataset.interact });
+      if (item.dataset.sticker) dismiss({ sticker: item.dataset.sticker });
+      else if (item.dataset.interact) dismiss({ interact: item.dataset.interact });
     });
   }
 }

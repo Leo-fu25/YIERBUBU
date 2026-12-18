@@ -1317,11 +1317,58 @@ pub async fn open_pet_settings(app: AppHandle) -> Result<(), String> {
         .map_err(|error| error.to_string())
 }
 
+fn position_settings_near_pet(app: &AppHandle, settings: &WebviewWindow) {
+    let Some(pet) = app.get_webview_window("main") else { return };
+    let (Ok(pet_pos), Ok(pet_size), Ok(settings_size)) =
+        (pet.inner_position(), pet.inner_size(), settings.outer_size())
+    else {
+        return;
+    };
+    let Some((area_pos, area_size)) = pet
+        .current_monitor()
+        .ok()
+        .flatten()
+        .map(|monitor| {
+            let area = monitor.work_area();
+            (area.position, area.size)
+        })
+    else {
+        return;
+    };
+    let gap = 12i64;
+    let area_left = i64::from(area_pos.x);
+    let area_top = i64::from(area_pos.y);
+    let area_right = area_left + i64::from(area_size.width);
+    let area_bottom = area_top + i64::from(area_size.height);
+    let pet_left = i64::from(pet_pos.x);
+    let pet_top = i64::from(pet_pos.y);
+    let pet_right = pet_left + i64::from(pet_size.width);
+    let pet_bottom = pet_top + i64::from(pet_size.height);
+    let width = i64::from(settings_size.width);
+    let height = i64::from(settings_size.height);
+    // 优先放在桌宠右侧，放不下就放左侧；底部与桌宠对齐，并夹在工作区内。
+    let mut x = pet_right + gap;
+    if x + width > area_right {
+        x = pet_left - width - gap;
+    }
+    if x < area_left {
+        x = area_left;
+    }
+    if x + width > area_right {
+        x = (area_right - width).max(area_left);
+    }
+    let y = (pet_bottom - height)
+        .min(area_bottom - height)
+        .max(area_top);
+    let _ = settings.set_position(PhysicalPosition::new(x as i32, y as i32));
+}
+
 fn show_settings(app: &AppHandle) -> tauri::Result<()> {
     let desktop = app.state::<Desktop>();
     let _opening = desktop.settings_window.lock().unwrap();
     if let Some(window) = app.get_webview_window("settings") {
         window.unminimize()?;
+        position_settings_near_pet(app, &window);
         window.show()?;
         return window.set_focus();
     }
@@ -1349,6 +1396,7 @@ fn show_settings(app: &AppHandle) -> tauri::Result<()> {
     if desktop.file.lock().unwrap().saved.macos_over_fullscreen {
         crate::dock_menu::set_overlay(&window, true)?;
     }
+    position_settings_near_pet(app, &window);
     window.show()?;
     window.set_focus()
 }
@@ -1962,43 +2010,6 @@ fn menu_action_for_id(
         "interact-cheek-rub" => MenuAction::Interact(PetInteraction::CheekRub),
         "interact-stretch" => MenuAction::Interact(PetInteraction::Stretch),
         "interact-whistle" => MenuAction::Interact(PetInteraction::Whistle),
-        "interact-g01" => MenuAction::Interact(PetInteraction::G01),
-        "interact-g02" => MenuAction::Interact(PetInteraction::G02),
-        "interact-g03" => MenuAction::Interact(PetInteraction::G03),
-        "interact-g04" => MenuAction::Interact(PetInteraction::G04),
-        "interact-g05" => MenuAction::Interact(PetInteraction::G05),
-        "interact-g06" => MenuAction::Interact(PetInteraction::G06),
-        "interact-g07" => MenuAction::Interact(PetInteraction::G07),
-        "interact-g08" => MenuAction::Interact(PetInteraction::G08),
-        "interact-g09" => MenuAction::Interact(PetInteraction::G09),
-        "interact-g10" => MenuAction::Interact(PetInteraction::G10),
-        "interact-g11" => MenuAction::Interact(PetInteraction::G11),
-        "interact-g12" => MenuAction::Interact(PetInteraction::G12),
-        "interact-g13" => MenuAction::Interact(PetInteraction::G13),
-        "interact-g14" => MenuAction::Interact(PetInteraction::G14),
-        "interact-g15" => MenuAction::Interact(PetInteraction::G15),
-        "interact-g16" => MenuAction::Interact(PetInteraction::G16),
-        "interact-g17" => MenuAction::Interact(PetInteraction::G17),
-        "interact-g18" => MenuAction::Interact(PetInteraction::G18),
-        "interact-g19" => MenuAction::Interact(PetInteraction::G19),
-        "interact-g20" => MenuAction::Interact(PetInteraction::G20),
-        "interact-g21" => MenuAction::Interact(PetInteraction::G21),
-        "interact-g25" => MenuAction::Interact(PetInteraction::G25),
-        "interact-g26" => MenuAction::Interact(PetInteraction::G26),
-        "interact-g27" => MenuAction::Interact(PetInteraction::G27),
-        "interact-g30" => MenuAction::Interact(PetInteraction::G30),
-        "interact-g31" => MenuAction::Interact(PetInteraction::G31),
-        "interact-g32" => MenuAction::Interact(PetInteraction::G32),
-        "interact-g33" => MenuAction::Interact(PetInteraction::G33),
-        "interact-g34" => MenuAction::Interact(PetInteraction::G34),
-        "interact-g35" => MenuAction::Interact(PetInteraction::G35),
-        "interact-g36" => MenuAction::Interact(PetInteraction::G36),
-        "interact-g38" => MenuAction::Interact(PetInteraction::G38),
-        "interact-g40" => MenuAction::Interact(PetInteraction::G40),
-        "interact-g41" => MenuAction::Interact(PetInteraction::G41),
-        "interact-g42" => MenuAction::Interact(PetInteraction::G42),
-        "interact-g44" => MenuAction::Interact(PetInteraction::G44),
-        "interact-g45" => MenuAction::Interact(PetInteraction::G45),
         "interact-exclusive" => match character {
             Character::一二 => MenuAction::Interact(PetInteraction::Makeup),
             Character::布布 => MenuAction::Interact(PetInteraction::NosePick),
@@ -2165,52 +2176,16 @@ pub enum PetInteraction {
     Whistle,
     Makeup,
     NosePick,
-    G01,
-    G02,
-    G03,
-    G04,
-    G05,
-    G06,
-    G07,
-    G08,
-    G09,
-    G10,
-    G11,
-    G12,
-    G13,
-    G14,
-    G15,
-    G16,
-    G17,
-    G18,
-    G19,
-    G20,
-    G21,
-    G25,
-    G26,
-    G27,
-    G30,
-    G31,
-    G32,
-    G33,
-    G34,
-    G35,
-    G36,
-    G38,
-    G40,
-    G41,
-    G42,
-    G44,
-    G45,
 }
 
 #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub enum MenuAction {
     Settings,
     SwitchCharacter,
     Interact(PetInteraction),
+    Sticker(String),
     StartFishing,
     StartFocus,
     StopFocus,
@@ -2276,6 +2251,9 @@ pub fn run_menu_action(app: &AppHandle, action: MenuAction) -> Result<(), String
             MenuAction::SwitchCharacter => unreachable!(),
             MenuAction::Interact(interaction) => {
                 window.emit("pet-interact", interaction)?;
+            }
+            MenuAction::Sticker(id) => {
+                window.emit("pet-interact", id)?;
             }
             MenuAction::StartFishing => {
                 if !desktop.visible.load(Ordering::Relaxed) {
@@ -2523,8 +2501,8 @@ fn show_pet_menu(
     let mut target_size: Option<PhysicalSize<u32>> = None;
 
     let (left, top, expand_left) = if let Some(monitor) = window
-        .monitor_from_point(point.x, point.y)?
-        .or(window.current_monitor()?)
+        .current_monitor()?
+        .or(window.monitor_from_point(point.x, point.y)?)
     {
         let area = monitor.work_area();
         let dpi = monitor.scale_factor();
@@ -2555,6 +2533,9 @@ fn show_pet_menu(
             PET_MENU_ROOT_WIDTH,
         );
         anchor.area = Some((start.x, start.y, span.width, span.height));
+        // 防止多屏/缩放下点击点落到工作区外，把菜单钉到屏幕角落。
+        anchor.anchor_x = anchor.anchor_x.clamp(start.x, (start.x + span.width - 1.0).max(start.x));
+        anchor.anchor_y = anchor.anchor_y.clamp(start.y, (start.y + span.height - 1.0).max(start.y));
         anchor.place(width, height, root_width, false)
     } else {
         (point.x, point.y, false)
@@ -3568,55 +3549,13 @@ mod tests {
 
     #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
     #[test]
-    fn maps_sticker_interactions_to_menu_ids_and_event_names() {
-        for (gid, interaction) in [
-            ("g01", PetInteraction::G01),
-            ("g02", PetInteraction::G02),
-            ("g03", PetInteraction::G03),
-            ("g04", PetInteraction::G04),
-            ("g05", PetInteraction::G05),
-            ("g06", PetInteraction::G06),
-            ("g07", PetInteraction::G07),
-            ("g08", PetInteraction::G08),
-            ("g09", PetInteraction::G09),
-            ("g10", PetInteraction::G10),
-            ("g11", PetInteraction::G11),
-            ("g12", PetInteraction::G12),
-            ("g13", PetInteraction::G13),
-            ("g14", PetInteraction::G14),
-            ("g15", PetInteraction::G15),
-            ("g16", PetInteraction::G16),
-            ("g17", PetInteraction::G17),
-            ("g18", PetInteraction::G18),
-            ("g19", PetInteraction::G19),
-            ("g20", PetInteraction::G20),
-            ("g21", PetInteraction::G21),
-            ("g25", PetInteraction::G25),
-            ("g26", PetInteraction::G26),
-            ("g27", PetInteraction::G27),
-            ("g30", PetInteraction::G30),
-            ("g31", PetInteraction::G31),
-            ("g32", PetInteraction::G32),
-            ("g33", PetInteraction::G33),
-            ("g34", PetInteraction::G34),
-            ("g35", PetInteraction::G35),
-            ("g36", PetInteraction::G36),
-            ("g38", PetInteraction::G38),
-            ("g40", PetInteraction::G40),
-            ("g41", PetInteraction::G41),
-            ("g42", PetInteraction::G42),
-            ("g44", PetInteraction::G44),
-            ("g45", PetInteraction::G45),
-        ] {
-            assert_eq!(
-                menu_action_for_id(&format!("interact-{gid}"), true, false, false, Character::一二),
-                Some(MenuAction::Interact(interaction))
-            );
-            assert_eq!(
-                serde_json::to_string(&interaction).unwrap(),
-                format!("\"{gid}\"")
-            );
-        }
+    fn deserializes_sticker_menu_action() {
+        let action: MenuAction = serde_json::from_str("{\"sticker\":\"duo-lift\"}").unwrap();
+        assert_eq!(action, MenuAction::Sticker("duo-lift".into()));
+        assert_eq!(
+            serde_json::to_string(&PetInteraction::NosePick).unwrap(),
+            "\"nosePick\""
+        );
     }
 
     #[cfg(any(windows, target_os = "macos"))]

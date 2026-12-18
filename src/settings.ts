@@ -18,6 +18,7 @@ import {
   badgeDefs, badgeGoals, badgeOrder, fishScheduleHint, fishSpecies, minFishCount, rareFishCount,
   readBadgeDates, readFishCounts, readUnlockedBadges, type BadgeId,
 } from './collection';
+import { readLifetime } from './lifetime';
 import { mountAquarium } from './aquarium';
 import { diaryStorageKey, timelineStorageKey, type DiaryEntry, type TimelineEvent } from './journal';
 import { defaultTheme } from './themeDefaults';
@@ -1045,8 +1046,8 @@ function renderCollection(profile?: PetProfile, stats?: PetStats): void {
     const unlocked = new Set(readUnlockedBadges());
     const dates = readBadgeDates();
     const focusTotal = Number(localStorage.getItem('yierbubu.focusTotal') ?? 0) || 0;
-    const storedLifetime = readJson<Record<string, unknown> | null>('yierbubu.lifetime', null);
-    const lifeNum = (key: string) => Math.max(0, Math.floor(Number(storedLifetime?.[key]) || 0));
+    const storedLifetime = readLifetime();
+    const lifeNum = (key: 'keys' | 'headRubs' | 'feeds' | 'switches' | 'bestCombo') => storedLifetime?.[key] ?? 0;
     const counts = readFishCounts();
     const total = stats?.total;
     const streak = Math.max(profile?.checkinStreak ?? 0, profile?.bestStreak ?? 0);

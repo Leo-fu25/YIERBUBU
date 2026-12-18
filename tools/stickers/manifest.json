@@ -1,0 +1,462 @@
+{
+  "groups": [
+    {
+      "id": "duo",
+      "title": "双人小剧场"
+    },
+    {
+      "id": "yier",
+      "title": "一二"
+    },
+    {
+      "id": "bubu",
+      "title": "布布"
+    }
+  ],
+  "stickers": [
+    {
+      "id": "duo-lift",
+      "reviewNo": 10,
+      "group": "duo",
+      "label": "贴贴举高高",
+      "lines": [
+        "一二和布布贴贴举高高～",
+        "布布：把你举起来～"
+      ],
+      "gif": "weibo_006y3LKygy1if01607mjqg306o06ojtv_large.gif",
+      "source": "https://sina.cn/news/detail/5319499521985308.html"
+    },
+    {
+      "id": "duo-bump",
+      "reviewNo": 11,
+      "group": "duo",
+      "label": "呀—撞你",
+      "lines": [
+        "呀——撞你一下！",
+        "一二：被布布撞飞啦"
+      ],
+      "gif": "weibo_006y3LKygy1if0160jj9wg306o06o0t8_large.gif",
+      "source": "https://sina.cn/news/detail/5319499521985308.html"
+    },
+    {
+      "id": "duo-angry",
+      "reviewNo": 12,
+      "group": "duo",
+      "label": "生气冒气",
+      "lines": [
+        "一二：哼！生气了！",
+        "一二：头上冒烟了哦"
+      ],
+      "gif": "weibo_006y3LKygy1if0160uwstg306o06odgs_large.gif",
+      "source": "https://sina.cn/news/detail/5319499521985308.html"
+    },
+    {
+      "id": "duo-gaze",
+      "reviewNo": 32,
+      "group": "duo",
+      "label": "对视贴贴",
+      "lines": [
+        "一二和布布对视贴贴～",
+        "布布：就这样看着你"
+      ],
+      "gif": "aigei_dfac517e935b43e0.gif",
+      "source": "https://www.aigei.com/lib/gif/yi_er_bu_b/"
+    },
+    {
+      "id": "duo-kiss",
+      "reviewNo": 35,
+      "group": "duo",
+      "label": "霸道的亲亲",
+      "lines": [
+        "一二：霸道的亲亲！",
+        "布布：被亲住啦～"
+      ],
+      "gif": "qiubiaoqing_63de84b1c1f04MAg.gif",
+      "source": "https://www.qiubiaoqing.com/"
+    },
+    {
+      "id": "duo-carry-out",
+      "reviewNo": 40,
+      "group": "duo",
+      "label": "叉出去",
+      "lines": [
+        "一二和布布：叉出去！",
+        "一二：诶诶诶别叉我"
+      ],
+      "gif": "qiubiaoqing_666c718e96626zf7.gif",
+      "source": "https://www.qiubiaoqing.com/"
+    },
+    {
+      "id": "duo-hush-hug",
+      "reviewNo": 9,
+      "group": "duo",
+      "label": "背后抱嘘嘘",
+      "lines": [
+        "嘘——别出声",
+        "布布：抱住一二悄悄躲起来"
+      ],
+      "gif": "memecub_i332dplx3q4v.gif",
+      "source": "https://memecub.com/zh/meme/i332dplx3q4v"
+    },
+    {
+      "id": "duo-scooter",
+      "reviewNo": 18,
+      "group": "duo",
+      "label": "骑小摩托",
+      "lines": [
+        "布布：带着我的宝兜风～",
+        "布布：滴滴——出发啦"
+      ],
+      "gif": "qiubiaoqing_66b0ad3beb6c8vEr.gif",
+      "source": "https://www.qiubiaoqing.com/img_detail/661155807248779783.html"
+    },
+    {
+      "id": "yier-lollipop",
+      "reviewNo": 3,
+      "group": "yier",
+      "label": "举棒棒糖",
+      "lines": [
+        "一二：请你吃棒棒糖～",
+        "一二：甜甜的给你"
+      ],
+      "gif": "memecub_a8csci99j98s.gif",
+      "source": "https://memecub.com/zh/meme/a8csci99j98s-gif"
+    },
+    {
+      "id": "yier-bowl-cry",
+      "reviewNo": 5,
+      "group": "yier",
+      "label": "一二端碗哭",
+      "lines": [
+        "一二：呜呜呜……",
+        "一二：眼泪掉进碗里了"
+      ],
+      "gif": "memecub_wv1z0sc7jbp5.gif",
+      "source": "https://memecub.com/zh/meme/wv1z0sc7jbp5-gif"
+    },
+    {
+      "id": "yier-sofa-hiccup",
+      "reviewNo": 7,
+      "group": "yier",
+      "label": "沙发打嗝",
+      "lines": [
+        "一二：嗝～好饱～",
+        "一二：在沙发上瘫一会儿"
+      ],
+      "gif": "memecub_dnhpko10on7b.gif",
+      "source": "https://memecub.com/zh/meme/dnhpko10on7b-gif"
+    },
+    {
+      "id": "yier-burger-save",
+      "reviewNo": 13,
+      "group": "yier",
+      "label": "吃汉堡攒钱",
+      "lines": [
+        "一二：吃汉堡攒钱攒钱！",
+        "一二：先吃饱再说"
+      ],
+      "gif": "aigei_095de42c41b64297.gif",
+      "source": "https://www.aigei.com/lib/gif/yi_er_bu_b/"
+    },
+    {
+      "id": "yier-look-back",
+      "reviewNo": 14,
+      "group": "yier",
+      "label": "一二回眸",
+      "lines": [
+        "一二：回头看你一眼～",
+        "一二：嘿嘿"
+      ],
+      "gif": "aigei_c2e1a192e66a4081.gif",
+      "source": "https://www.aigei.com/set/yierbububiaoqingbaod.html?page=2"
+    },
+    {
+      "id": "yier-carry-me",
+      "reviewNo": 16,
+      "group": "yier",
+      "label": "宝宝菜菜",
+      "lines": [
+        "一二：宝宝菜菜，求带带～",
+        "一二：带带我嘛"
+      ],
+      "gif": "qiubiaoqing_666c718ec92d83Y5.gif",
+      "source": "https://www.qiubiaoqing.com/img_detail/642400032355518347.html"
+    },
+    {
+      "id": "yier-smug",
+      "reviewNo": 19,
+      "group": "yier",
+      "label": "抱臂得意",
+      "lines": [
+        "一二：哼哼，得意～",
+        "一二：看我多厉害"
+      ],
+      "gif": "aigei_b43cfe91bc5b4677.gif",
+      "source": "https://www.aigei.com/set/yierbububiaoqingbaod.html"
+    },
+    {
+      "id": "yier-shy",
+      "reviewNo": 21,
+      "group": "yier",
+      "label": "仰头害羞",
+      "lines": [
+        "一二：嘿嘿，害羞了～",
+        "一二：爱心环绕"
+      ],
+      "gif": "qiubiaoqing_66b0ad3bc78711oV.gif",
+      "source": "https://www.qiubiaoqing.com/img_detail/661155807248779556.html"
+    },
+    {
+      "id": "yier-rose",
+      "reviewNo": 26,
+      "group": "yier",
+      "label": "你看我行吗",
+      "lines": [
+        "一二：你看我行吗～",
+        "一二：送你一朵玫瑰"
+      ],
+      "gif": "qiubiaoqing_63de84ae2edab0eQ.gif",
+      "source": "https://www.qiubiaoqing.com/img_detail/462650909126560922.html"
+    },
+    {
+      "id": "yier-latiao",
+      "reviewNo": 27,
+      "group": "yier",
+      "label": "干辣条不",
+      "lines": [
+        "一二：干辣条不～",
+        "一二：来一根辣条"
+      ],
+      "gif": "zhihu_a46d206ae0.gif",
+      "source": "https://zhuanlan.zhihu.com/p/573699697"
+    },
+    {
+      "id": "yier-wiggle",
+      "reviewNo": 31,
+      "group": "yier",
+      "label": "背身扭动",
+      "lines": [
+        "一二：扭一扭～",
+        "一二：转过去不理你"
+      ],
+      "gif": "aigei_ebf40002b5b04702.gif",
+      "source": "https://www.aigei.com/lib/gif/yi_er_bu_b/"
+    },
+    {
+      "id": "yier-dino",
+      "reviewNo": 33,
+      "group": "yier",
+      "label": "恐龙装哈哈",
+      "lines": [
+        "一二：哈哈哈～",
+        "一二：恐龙来啦"
+      ],
+      "gif": "aigei_5bca6e4fafe04637.gif",
+      "source": "https://www.aigei.com/lib/gif/yi_er_bu_b/?page=2"
+    },
+    {
+      "id": "yier-red-ball",
+      "reviewNo": 34,
+      "group": "yier",
+      "label": "举红球",
+      "lines": [
+        "一二：看我的红球～",
+        "一二：举起来给你看"
+      ],
+      "gif": "zhihu_c6add65a83.gif",
+      "source": "https://zhuanlan.zhihu.com/p/573699697"
+    },
+    {
+      "id": "yier-fries",
+      "reviewNo": 38,
+      "group": "yier",
+      "label": "一二吃薯条",
+      "lines": [
+        "一二：咔嚓咔嚓吃薯条～",
+        "一二：分你一根"
+      ],
+      "gif": "qiubiaoqing_63de84bfd47e21Et.gif",
+      "source": "https://www.qiubiaoqing.com/"
+    },
+    {
+      "id": "yier-baby",
+      "reviewNo": 41,
+      "group": "yier",
+      "label": "最爱的宝宝",
+      "lines": [
+        "一二：你是最爱的宝宝～",
+        "一二：贴贴最爱的宝宝"
+      ],
+      "gif": "qiubiaoqing_666c718ea4142zRP.gif",
+      "source": "https://www.qiubiaoqing.com/"
+    },
+    {
+      "id": "yier-tantrum",
+      "reviewNo": 42,
+      "group": "yier",
+      "label": "一二闹",
+      "lines": [
+        "一二：闹～",
+        "一二：别惹我哦"
+      ],
+      "gif": "qiubiaoqing_666c718eb59a1ys7.gif",
+      "source": "https://www.qiubiaoqing.com/"
+    },
+    {
+      "id": "yier-drumstick",
+      "reviewNo": 44,
+      "group": "yier",
+      "label": "鸡哔你",
+      "lines": [
+        "一二：鸡哔你！",
+        "一二：吃我一记鸡腿"
+      ],
+      "gif": "qiubiaoqing_66b0ad3c045f6j7d.gif",
+      "source": "https://www.qiubiaoqing.com/"
+    },
+    {
+      "id": "yier-starry-eyes",
+      "reviewNo": 45,
+      "group": "yier",
+      "label": "星星眼期待",
+      "lines": [
+        "一二：星星眼期待～",
+        "一二：好想要呀"
+      ],
+      "gif": "qiubiaoqing_66b0ad3c0f10ePEi.gif",
+      "source": "https://www.qiubiaoqing.com/"
+    },
+    {
+      "id": "bubu-cute",
+      "reviewNo": 1,
+      "group": "bubu",
+      "label": "布布卖萌",
+      "lines": [
+        "布布：今天也要乖乖卖萌～",
+        "布布：站好给你看～"
+      ],
+      "gif": "memecub_hgomwxaokpz1.gif",
+      "source": "https://memecub.com/zh/meme/hgomwxaokpz1-gif"
+    },
+    {
+      "id": "bubu-question",
+      "reviewNo": 2,
+      "group": "bubu",
+      "label": "布布问号",
+      "lines": [
+        "布布：嗯？什么情况？",
+        "布布：脑袋里冒出了问号"
+      ],
+      "gif": "memecub_ejt1kqvm5ex3.gif",
+      "source": "https://memecub.com/zh/meme/ejt1kqvm5ex3-gif"
+    },
+    {
+      "id": "bubu-bowl-cry",
+      "reviewNo": 4,
+      "group": "bubu",
+      "label": "布布端碗哭",
+      "lines": [
+        "布布：呜呜……碗里的水又多了",
+        "布布：怎么越喝越难过"
+      ],
+      "gif": "memecub_13yokvwbvdgf.gif",
+      "source": "https://memecub.com/zh/meme/13yokvwbvdgf-gif"
+    },
+    {
+      "id": "bubu-hat-defiant",
+      "reviewNo": 6,
+      "group": "bubu",
+      "label": "斗笠不服气",
+      "lines": [
+        "布布：不服气！",
+        "布布：哼，才不听你的"
+      ],
+      "gif": "memecub_z3q0idnktnh7.gif",
+      "source": "https://memecub.com/zh/meme/z3q0idnktnh7-gif"
+    },
+    {
+      "id": "bubu-scared",
+      "reviewNo": 8,
+      "group": "bubu",
+      "label": "布布我害怕",
+      "lines": [
+        "布布：我害怕……",
+        "布布：躲在一二后面"
+      ],
+      "gif": "memecub_fcqgytoj2z2u.gif",
+      "source": "https://memecub.com/zh/meme/fcqgytoj2z2u"
+    },
+    {
+      "id": "bubu-come-on",
+      "reviewNo": 15,
+      "group": "bubu",
+      "label": "来呀来呀",
+      "lines": [
+        "布布：来呀来呀～",
+        "布布：蹦蹦跳跳"
+      ],
+      "gif": "aigei_ba513da915be44f2.gif",
+      "source": "https://www.aigei.com/set/yierbububiaoqingbaod.html"
+    },
+    {
+      "id": "bubu-akimbo",
+      "reviewNo": 17,
+      "group": "bubu",
+      "label": "叉腰嚣张",
+      "lines": [
+        "布布：嚣张！",
+        "布布：叉腰就是了不起"
+      ],
+      "gif": "aigei_acdf1b99e70e4cfc.gif",
+      "source": "https://www.aigei.com/lib/gif/yi_er_he_b/"
+    },
+    {
+      "id": "bubu-tongue",
+      "reviewNo": 20,
+      "group": "bubu",
+      "label": "大眼吐舌",
+      "lines": [
+        "布布：略略略～",
+        "布布：瞪大眼睛看着你"
+      ],
+      "gif": "sina_d2b1b13142.gif",
+      "source": "https://k.sina.cn/article_2801138254_pa6f5fa4e0270156za.html"
+    },
+    {
+      "id": "bubu-pout",
+      "reviewNo": 25,
+      "group": "bubu",
+      "label": "托腮委屈",
+      "lines": [
+        "布布：委屈巴巴……",
+        "布布：你怎么才来"
+      ],
+      "gif": "aigei_39d012b848674e77.gif",
+      "source": "https://www.aigei.com/set/yierbububiaoqingbaod.html"
+    },
+    {
+      "id": "bubu-balance",
+      "reviewNo": 30,
+      "group": "bubu",
+      "label": "头顶盘子",
+      "lines": [
+        "布布：看我顶着盘子",
+        "布布：稳稳当当"
+      ],
+      "gif": "zhihu_1d40cae592.gif",
+      "source": "https://zhuanlan.zhihu.com/p/573699697"
+    },
+    {
+      "id": "bubu-mischief",
+      "reviewNo": 36,
+      "group": "bubu",
+      "label": "布布作妖",
+      "lines": [
+        "布布：作妖时间到～",
+        "布布：看我变变变"
+      ],
+      "gif": "qiubiaoqing_63de84bf45ba4ie2.gif",
+      "source": "https://www.qiubiaoqing.com/"
+    }
+  ]
+}
