@@ -24,22 +24,22 @@ type PaintMaterial = 'white' | 'brown' | 'orange' | 'pink' | 'red' | 'ink';
 type Palette = Record<PaintMaterial, string>;
 
 const BASE_PALETTE: Palette = {
-  white: '#fdfcfa',
-  brown: '#dca688',
-  orange: '#f6be84',
-  pink: '#fac0ba',
-  red: '#f28088',
-  ink: '#553226',
+  white: '#fffefd',
+  brown: '#e4ad92',
+  orange: '#feca8c',
+  pink: '#ffc2bb',
+  red: '#ff8a8a',
+  ink: '#48241c',
 };
 
 /** 相互骑后半段对调两位角色的毛色与腮红，让一二骑到布布背上。 */
 const SWAPPED_PALETTE: Palette = {
-  white: '#dca688',
-  brown: '#fdfcfa',
-  orange: '#fac0ba',
-  pink: '#f6be84',
-  red: '#f28088',
-  ink: '#553226',
+  white: '#e4ad92',
+  brown: '#fffefd',
+  orange: '#ffc2bb',
+  pink: '#feca8c',
+  red: '#ff8a8a',
+  ink: '#48241c',
 };
 
 const HEART_PATH = new Path2D(
@@ -72,6 +72,19 @@ const DROP_PATH = new Path2D(
 );
 const STREAK_PATH = new Path2D(
   'M -1 0 C -0.55 -0.16 0.35 -0.14 1 0 C 0.35 0.14 -0.55 0.16 -1 0 Z',
+);
+// 布布挥动的手臂与爪子（局部坐标：肩部在原点，手臂沿 +x 伸出）
+const ARM_INK_PATH = new Path2D(
+  'M -6 -22 C 26 -30 62 -29 92 -20 C 106 -16 112 -4 108 8 C 64 28 26 28 -6 20 Z',
+);
+const ARM_FUR_PATH = new Path2D(
+  'M 0 -15 C 26 -22 60 -21 86 -13 C 96 -10 100 0 96 8 C 62 20 26 20 0 13 Z',
+);
+const PAW_INK_PATH = new Path2D(
+  'M 88 -22 C 104 -28 122 -20 124 -2 C 126 16 110 26 92 22 C 80 19 78 8 82 -4 C 84 -12 84 -18 88 -22 Z',
+);
+const PAW_FUR_PATH = new Path2D(
+  'M 94 -15 C 106 -19 116 -13 117 -1 C 118 11 107 18 95 15 C 86 13 85 5 88 -3 C 90 -9 90 -13 94 -15 Z',
 );
 
 const scenePathCache = new WeakMap<DuoSceneData, Path2D[]>();
@@ -421,6 +434,48 @@ function drawSpank(ctx: CanvasRenderingContext2D, elapsedMs: number, durationMs:
     c.scale(1 + whiteSquash, 1 - whiteSquash);
     c.translate(-92, -252);
   });
+
+  // 布布挥动的手臂：独立矢量部件，蓄力抬起 → 落下拍中 → 收回
+  const shoulder = { x: 196, y: 162 };
+  const restAngle = 0.85;
+  const raiseAngle = -1.05;
+  const hitAngle = 2.48;
+  let armAngle = restAngle;
+  if (cycle < hitAt * 0.72) {
+    armAngle = lerp(restAngle, raiseAngle, easeOut(cycle / (hitAt * 0.72)));
+  } else if (cycle < hitAt) {
+    const t = (cycle - hitAt * 0.72) / (hitAt - hitAt * 0.72);
+    armAngle = lerp(raiseAngle, hitAngle, t * t);
+  } else if (cycle < hitAt + 120) {
+    armAngle = hitAngle + Math.sin((cycle - hitAt) / 120 * Math.PI * 2) * 0.03;
+  } else {
+    const t = easeInOut((cycle - hitAt - 120) / (period - hitAt - 120));
+    armAngle = lerp(hitAngle, restAngle, t);
+  }
+  const drawSlapArm = (angle: number, alpha = 1) => {
+    ctx.save();
+    ctx.globalAlpha *= alpha;
+    ctx.translate(shoulder.x, shoulder.y);
+    ctx.rotate(angle);
+    ctx.scale(0.78, 0.78);
+    ctx.fillStyle = BASE_PALETTE.ink;
+    ctx.fill(ARM_INK_PATH);
+    ctx.fill(PAW_INK_PATH);
+    ctx.fillStyle = BASE_PALETTE.brown;
+    ctx.fill(ARM_FUR_PATH);
+    ctx.fill(PAW_FUR_PATH);
+    ctx.restore();
+  };
+  // 挥动过程的残影
+  if (cycle >= hitAt * 0.72 && cycle < hitAt + 140) {
+    const smearAlpha = cycle < hitAt
+      ? clamp01((cycle - hitAt * 0.72) / (hitAt - hitAt * 0.72))
+      : Math.max(0, 1 - (cycle - hitAt) / 140);
+    for (let i = 1; i <= 2; i += 1) {
+      drawSlapArm(armAngle - i * 0.18, smearAlpha * (0.28 / i));
+    }
+  }
+  drawSlapArm(armAngle, 1);
 
   // 参考图里的“啪!”独立图层：拍中瞬间弹出
   if (cycle >= hitAt - 30) {
