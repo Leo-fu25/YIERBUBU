@@ -90,13 +90,14 @@ export function drawDuoAction(
   const fadeOut = clamp01((meta.durationMs - elapsedMs) / 150);
   const alpha = Math.min(1, fadeIn, fadeOut);
   const pop = 0.92 + 0.08 * easeOutBack(clamp01(elapsedMs / 240));
-  const fit = Math.min(360 / meta.width, 320 / meta.height);
+  // 与坐在电脑前的基础角色保持同一视觉尺寸（基础角色在场景中约 360 单位高），并随窗口尺寸设置一起缩放。
+  const fit = Math.min(400 / meta.width, 352 / meta.height);
 
   ctx.save();
   ctx.globalAlpha *= alpha;
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
-  ctx.translate(300, 322);
+  ctx.translate(300, 318);
   ctx.scale(pop, pop);
   ctx.scale(fit, fit);
   ctx.translate(-meta.width / 2, -meta.height / 2);
